@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; script-src 'self' https://cdnjs.cloudflare.com 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; connect-src 'none';">
 <title>CS2 Vault</title>
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link href="fonts.css" rel="stylesheet">
 <style>
 
 :root {
@@ -13,6 +13,7 @@
   --border:#1e3d2d;--border2:#245537;--accent:#e8993c;--accent2:#f0b060;
   --green:#22c55e;--red:#ef4444;--blue:#38bdf8;--purple:#a78bfa;
   --text:#e2e8f0;--text2:#94a3b8;--text3:#64748b;--gold:#fbbf24;
+  --orange:#f97316;--bg3:#121e16;
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:'Exo 2',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
@@ -34,7 +35,7 @@ nav{display:flex;gap:2px;padding:12px 28px 0;border-bottom:1px solid var(--borde
 .nav-tab:hover{color:var(--text2);}
 .nav-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
 main{padding:24px 28px;max-width:1600px;margin:0 auto;}
-.stats-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px;}
+.stats-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:24px;}
 .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px 20px;position:relative;overflow:hidden;}
 .stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),transparent);}
 .stat-card.green::before{background:linear-gradient(90deg,var(--green),transparent);}
@@ -44,7 +45,7 @@ main{padding:24px 28px;max-width:1600px;margin:0 auto;}
 .stat-label{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px;}
 .stat-value{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:26px;line-height:1;}
 .stat-sub{font-size:11px;color:var(--text3);margin-top:4px;font-family:'Share Tech Mono',monospace;}
-.positive{color:var(--green);}.negative{color:var(--red);}
+.positive,.stat-sub.positive{color:var(--green);}.negative,.stat-sub.negative{color:var(--red);}
 .toolbar{display:flex;gap:10px;margin-bottom:16px;align-items:center;flex-wrap:wrap;}
 .search-box{flex:1;min-width:180px;position:relative;}
 .search-box input{width:100%;background:var(--surface);border:1px solid var(--border2);border-radius:6px;padding:9px 14px 9px 36px;color:var(--text);font-family:'Exo 2',sans-serif;font-size:13px;outline:none;transition:border-color .2s;}
@@ -207,7 +208,6 @@ tr:hover .row-actions{opacity:1;}
 .watchlist-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 18px;display:grid;grid-template-columns:1fr auto auto auto;gap:16px;align-items:center;margin-bottom:8px;}
 .watchlist-card:hover{border-color:var(--border2);}
 .bulk-sel{width:14px;height:14px;cursor:pointer;accent-color:var(--accent);}
-.roi-pill{display:inline-flex;align-items:center;padding:2px 6px;border-radius:3px;font-family:'Share Tech Mono',monospace;font-size:10px;margin-left:5px;background:rgba(56,189,248,.1);color:var(--blue);border:1px solid rgba(56,189,248,.2);}
 .performer-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);}
 .performer-row:last-child{border-bottom:none;}
 .rank-badge{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Share Tech Mono',monospace;font-size:10px;font-weight:700;flex-shrink:0;}
@@ -217,6 +217,7 @@ tr:hover .row-actions{opacity:1;}
 .rank-n{background:var(--surface2);color:var(--text3);border:1px solid var(--border);}
 .api-key-input{background:var(--surface2);border:1px solid var(--border2);border-radius:6px;padding:7px 12px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:11px;width:190px;outline:none;}
 .api-key-input:focus{border-color:var(--accent);}
+@media(max-width:1250px){.stats-grid{grid-template-columns:repeat(3,1fr);}}
 @media(max-width:900px){.stats-grid{grid-template-columns:repeat(2,1fr);}header,nav,main{padding-left:16px;padding-right:16px;}}
 
 /* ======================== CASE INTELLIGENCE ======================== */
@@ -278,6 +279,8 @@ tr:hover .row-actions{opacity:1;}
 .buff-bad{background:rgba(239,68,68,.12);color:var(--red);border:1px solid rgba(239,68,68,.25);}
 
 /* ===== BULK SELECT COLUMN (hidden unless select mode is on) ===== */
+#holdingsTable th,#holdingsTable td{padding-left:9px;padding-right:9px;}
+#holdingsTable .action-btns .btn{padding-left:8px;padding-right:8px;white-space:nowrap;}
 #holdingsTable .bulk-col{display:none;width:0;padding:0 !important;border:none !important;}
 #holdingsTable.bulk-mode .bulk-col{display:table-cell;width:28px;padding:7px 10px;}
 #holdingsTable thead .bulk-col{text-align:center;}
@@ -481,8 +484,8 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 .ccy-select{width:90px !important;flex:0 0 90px;background:var(--surface2);border:1px solid var(--border2);border-radius:6px;padding:10px 8px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:12px;outline:none;}
 .ccy-select:focus{border-color:var(--accent);}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-annotation/3.0.1/chartjs-plugin-annotation.min.js"></script>
+<script src="../assets/vendor/chart.umd.js"></script>
+<script src="../assets/vendor/chartjs-plugin-annotation.min.js"></script>
 </head>
 <body>
 
@@ -515,9 +518,10 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 <main>
   <div class="stats-grid">
     <div class="stat-card"><div class="stat-label">Total Invested</div><div class="stat-value" id="stat-invested">—</div><div class="stat-sub" id="stat-items">0 items</div></div>
-    <div class="stat-card blue"><div class="stat-label">Current Value</div><div class="stat-value" id="stat-value">—</div><div class="stat-sub" id="stat-after-fee">after 2% fee</div></div>
-    <div class="stat-card" id="stat-pnl-card"><div class="stat-label">Unrealised P&L</div><div class="stat-value" id="stat-pnl">—</div><div class="stat-sub" id="stat-pnl-pct">0.00%</div></div>
-    <div class="stat-card green"><div class="stat-label">Realised Profit</div><div class="stat-value positive" id="stat-realised">—</div><div class="stat-sub" id="stat-trades">0 trades</div></div>
+    <div class="stat-card blue" title="What your items are listed for today, before any fees. Uses the same prices as the P&amp;L column (Steam for cases, stickers and TUF, CSFloat for the rest)."><div class="stat-label">Market Value</div><div class="stat-value" id="stat-value">—</div><div class="stat-sub" id="stat-value-sub">before fees</div><div class="stat-sub" id="stat-value-pnl"></div></div>
+    <div class="stat-card blue" title="What you would get if everything sold on CSFloat at today's price, after the 2% sale fee. Selling a large quantity could push the price lower."><div class="stat-label">Cash on CSFloat</div><div class="stat-value" id="stat-cash">—</div><div class="stat-sub" id="stat-cash-sub">after 2% fee</div></div>
+    <div class="stat-card" id="stat-pnl-card" title="Cash on CSFloat minus what you paid for those items."><div class="stat-label">P&L If Cashed Out</div><div class="stat-value" id="stat-pnl">—</div><div class="stat-sub" id="stat-pnl-pct">0.00%</div></div>
+    <div class="stat-card" id="stat-realised-card"><div class="stat-label">Realised Profit</div><div class="stat-value" id="stat-realised">—</div><div class="stat-sub" id="stat-trades">0 trades</div></div>
     <div class="stat-card purple"><div class="stat-label">Total Fees Paid</div><div class="stat-value" id="stat-fees" style="color:var(--purple)">—</div><div class="stat-sub">@ platform fee</div></div>
   </div>
 
@@ -573,13 +577,13 @@ header button, header input, header a { -webkit-app-region: no-drag; }
       <button class="btn btn-danger btn-sm" onclick="bulkDeleteSelected()">✕ Delete Selected</button>
       <button class="btn btn-secondary btn-sm" onclick="bulkClearSelection()">Clear</button>
     </div>
-    <div class="table-wrap">
+    <div class="table-wrap" style="overflow-x:auto;">
       <table id="holdingsTable"><thead><tr>
         <th class="bulk-col" style="width:28px;text-align:center;"><input type="checkbox" id="bulkAllCb" onclick="bulkToggleAll(this.checked)" title="Select all visible rows"></th>
         <th onclick="sortTable('name')">Item ↕</th><th onclick="sortTable('type')">Type ↕</th>
         <th onclick="sortTable('qty')">Qty ↕</th><th onclick="sortTable('buyPrice')">Buy Price ↕</th>
         <th onclick="sortTable('buyDate')">Date ↕</th><th onclick="sortTable('totalInvested')">Total Invested ↕</th><th class="plat-header">🟠 CSFloat</th><th class="plat-header">🟦 Steam</th>
-        <th onclick="sortTable('pnl')">P&L ↕</th><th onclick="sortTable('roi')">ROI ↕</th><th>Refreshed</th><th>Actions</th>
+        <th onclick="sortTable('pnl')">P&L ↕</th><th>Refreshed</th><th>Actions</th>
       </tr></thead><tbody id="holdingsBody"></tbody></table>
       <div class="empty-state" id="holdingsEmpty" style="display:none"><div class="empty-icon">◈</div><h3>No Holdings</h3><p>Click + Add Item to get started</p></div>
     </div>
@@ -1080,6 +1084,17 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 <div class="toast-container" id="toastContainer"></div>
 
 <!-- First-Run Onboarding Wizard (Phase 4a) -->
+<!-- In-app confirm box (confirmDialog in app.js) -->
+<div class="modal-overlay" id="confirmModal" style="z-index:3000;">
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage" style="width:440px;">
+    <div class="modal-header"><div class="modal-title" id="confirmTitle"></div></div>
+    <div class="modal-body" id="confirmMessage" style="white-space:pre-line;font-size:14px;line-height:1.55;color:var(--text2);overflow-wrap:anywhere;"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="confirmCancel">Cancel</button>
+      <button class="btn btn-primary" id="confirmOk"></button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="onboardModal">
   <div class="modal" style="width:540px;">
     <div class="modal-header">

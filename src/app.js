@@ -279,10 +279,10 @@ function filterActivityLog(v) {
   renderActivityLog();
 }
 
-function clearActivityLog() {
+async function clearActivityLog() {
   const log = loadActivityLog();
   if (!log.length) { toast('Log is already empty', 'info'); return; }
-  if (!confirm('Clear the entire activity log (' + log.length + ' entries)?\n\nThis only erases the log — it does NOT touch your holdings or play skins.')) return;
+  if (!(await confirmDialog({ title: 'Clear activity log', ok: 'Clear log', danger: true, message: 'Clear the entire activity log (' + log.length + ' entries)?\n\nThis only erases the log — it does NOT touch your holdings or play skins.' }))) return;
   saveActivityLog([]);
   renderActivityLog();
   toast('Activity log cleared', 'info');
@@ -1246,8 +1246,8 @@ async function activateLicenceFromInput() {
 }
 
 // Remove a stored licence (sign out of Pro on this machine).
-function deactivateLicence() {
-  if (!confirm('Remove the licence from this machine? You can re-activate with the same key anytime.')) return;
+async function deactivateLicence() {
+  if (!(await confirmDialog({ title: 'Remove licence', ok: 'Remove', danger: true, message: 'Remove the licence from this machine? You can re-activate with the same key anytime.' }))) return;
   try { window._storeSet(LICENCE_KEY, ''); } catch (e) {}
   _saveLicenceState({ status: 'inactive', checkedAt: Date.now(), key: '', plan: null, cancelledAt: null });
   toast('Licence removed from this machine.', 'info');
@@ -2454,8 +2454,6 @@ function renderHoldings() {
     const pnlHtml = pnl != null
       ? `<span class="pnl-pill ${pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnl >= 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(pnl), 2)} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)</span>`
       : '<span class="price-loading">No price data</span>';
-    const roi = pnlPct != null ? pnlPct / item.qty : null;
-    const roiHtml = pnlPct != null ? `<span class="roi-pill">${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%</span>` : '<span class="price-loading">—</span>';
     const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : null;
     const staleMs = p.fetchedAt ? (Date.now() - p.fetchedAt) : null;
     const staleCls = !ago ? '' : staleMs < 3600000 ? 'fresh' : staleMs > 86400000 ? 'old' : '';
@@ -2490,6 +2488,7 @@ function renderHoldings() {
       <td class="mono">${fmtMoney((item.buyPrice * item.qty), 2)}</td>
       ${renderPriceColumns(item, p, ago)}
       <td>${pnlHtml}</td>
+      <td>${refreshedHtml}</td>
       <td><div class="action-btns row-actions">
         <button class="btn btn-secondary btn-sm" onclick="refreshSingleItem('${item.id}')" title="Refresh">↻</button>
         <button class="btn btn-secondary btn-sm" onclick="openPriceModal('${item.id}')" title="Manual Price">£</button>
@@ -2503,36 +2502,80 @@ function renderHoldings() {
   }).join('');
 }
 
-function updateStats() {
-  let invested = 0, value = 0, items = 0;
-  holdings.forEach(h => {
-    invested += h.buyPrice * h.qty;
-    items += h.qty;
-    const best = getBestPrice(h);
-    if (best != null) value += best * h.qty;
+// CSFloat takes 2% of each sale (withdrawal fees not included).
+const CSFLOAT_SALE_FEE = 0.02;
+
+// Price an item would list at on CSFloat. Items with no per-platform data
+// (typed in by hand) use the price that was entered, as the table does.
+function getCashPrice(item) {
+  if (!item.prices) return null;
+  if (item.prices.platforms) return getPlatformPrice(item, 'csfloat');
+  return getBestPrice(item);
+}
+
+// Two separate views of the portfolio, never mixed:
+//   market = getBestPrice, no fees. P&L equals the sum of the table's P&L column.
+//   cash   = CSFloat price minus the CSFloat fee.
+// Items without a price are left out of value AND cost, and counted, so a
+// missing price never shows up as a loss.
+function calcPortfolioValue(list) {
+  const out = { invested: 0, items: 0,
+    market: { value: 0, cost: 0, unpriced: 0 },
+    cash:   { value: 0, cost: 0, unpriced: 0 } };
+  const add = (view, price, h) => {
+    if (price == null) { view.unpriced++; return; }
+    view.value += price * h.qty;
+    view.cost += h.buyPrice * h.qty;
+  };
+  list.forEach(h => {
+    out.invested += h.buyPrice * h.qty;
+    out.items += h.qty;
+    add(out.market, getBestPrice(h), h);
+    const cash = getCashPrice(h);
+    add(out.cash, cash != null ? cash * (1 - CSFLOAT_SALE_FEE) : null, h);
   });
-  const afterFee = value * 0.98;
-  const pnl = afterFee - invested;
-  const pnlPct = invested ? (pnl / invested * 100) : 0;
+  [out.market, out.cash].forEach(v => {
+    v.pnl = v.value - v.cost;
+    v.pnlPct = v.cost ? (v.pnl / v.cost * 100) : 0;
+  });
+  return out;
+}
+
+// Fee on a recorded sale: the amount saved at the time, else worked out from the %.
+function tradeFee(t) {
+  return (t.feeAmount != null) ? Number(t.feeAmount) : (t.sellPrice * t.qty) * (t.feePercent / 100);
+}
+
+function updateStats() {
+  const pv = calcPortfolioValue(holdings);
   let realised = 0, fees = 0;
   tradeHistory.forEach(t => {
-    const gross = t.sellPrice * t.qty;
-    const fee = gross * (t.feePercent / 100);
+    const fee = tradeFee(t);
     fees += fee;
-    realised += gross - fee - (t.buyPrice * t.qty);
+    realised += t.sellPrice * t.qty - fee - (t.buyPrice * t.qty);
   });
-  document.getElementById('stat-invested').textContent = `${fmtMoney(invested, 2)}`;
-  document.getElementById('stat-items').textContent = `${items} item${items !== 1 ? 's' : ''}`;
-  document.getElementById('stat-value').textContent = `${fmtMoney(afterFee, 2)}`;
-  document.getElementById('stat-after-fee').textContent = `${fmtMoney(value, 2)} gross`;
-  const pnlEl = document.getElementById('stat-pnl');
-  pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmtMoney(pnl, 2)}`;
-  pnlEl.className = `stat-value ${pnl >= 0 ? 'positive' : 'negative'}`;
-  document.getElementById('stat-pnl-card').className = `stat-card ${pnl >= 0 ? 'green' : 'red'}`;
-  document.getElementById('stat-pnl-pct').textContent = `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%`;
-  document.getElementById('stat-realised').textContent = `${realised >= 0 ? '+' : ''}${fmtMoney(realised, 2)}`;
-  document.getElementById('stat-trades').textContent = `${tradeHistory.length} trade${tradeHistory.length !== 1 ? 's' : ''}`;
-  document.getElementById('stat-fees').textContent = `${fmtMoney(fees, 2)}`;
+  const el = id => document.getElementById(id);
+  const signed = v => (v >= 0 ? '+' : '') + fmtMoney(v, 2);
+  const signedPct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+  const tone = v => v >= 0 ? 'positive' : 'negative';
+  const unpriced = n => n ? ' · ' + n + ' unpriced' : '';
+  el('stat-invested').textContent = fmtMoney(pv.invested, 2);
+  el('stat-items').textContent = pv.items + ' item' + (pv.items !== 1 ? 's' : '');
+  el('stat-value').textContent = fmtMoney(pv.market.value, 2);
+  el('stat-value-sub').textContent = 'before fees' + unpriced(pv.market.unpriced);
+  el('stat-value-pnl').textContent = signed(pv.market.pnl) + ' (' + signedPct(pv.market.pnlPct) + ')';
+  el('stat-value-pnl').className = 'stat-sub ' + tone(pv.market.pnl);
+  el('stat-cash').textContent = fmtMoney(pv.cash.value, 2);
+  el('stat-cash-sub').textContent = 'after 2% fee' + unpriced(pv.cash.unpriced);
+  el('stat-pnl').textContent = signed(pv.cash.pnl);
+  el('stat-pnl').className = 'stat-value ' + tone(pv.cash.pnl);
+  el('stat-pnl-card').className = 'stat-card ' + (pv.cash.pnl >= 0 ? 'green' : 'red');
+  el('stat-pnl-pct').textContent = signedPct(pv.cash.pnlPct);
+  el('stat-realised').textContent = signed(realised);
+  el('stat-realised').className = 'stat-value ' + tone(realised);
+  el('stat-realised-card').className = 'stat-card ' + (realised >= 0 ? 'green' : 'red');
+  el('stat-trades').textContent = tradeHistory.length + ' trade' + (tradeHistory.length !== 1 ? 's' : '');
+  el('stat-fees').textContent = fmtMoney(fees, 2);
   renderAllocBar();
   renderAnalytics();
 }
@@ -3000,7 +3043,7 @@ function _hasDisposalsThisTaxYear() {
   } catch (e) { return false; }
 }
 
-function setTaxJurisdiction(j) {
+async function setTaxJurisdiction(j) {
   if (!JURISDICTION_METHODS[j]) j = 'UK';
   // Non-UK jurisdictions are a Pro feature. Free users are kept on UK.
   if (j !== 'UK' && !featureUnlocked('multiJurisdiction')) {
@@ -3010,7 +3053,7 @@ function setTaxJurisdiction(j) {
     return;
   }
   if (_hasDisposalsThisTaxYear()) {
-    if (!confirm('You already have disposals recorded in the current tax year. Changing jurisdiction changes how their cost basis is matched, which will alter your reported gains for this year. Continue?')) {
+    if (!(await confirmDialog({ title: 'Change tax country?', ok: 'Change', danger: false, message: 'You already have disposals recorded in the current tax year. Changing jurisdiction changes how their cost basis is matched, which will alter your reported gains for this year. Continue?' }))) {
       // revert the dropdown to the stored value
       const sel = document.getElementById('settingsJurisdiction');
       if (sel) sel.value = getTaxJurisdiction();
@@ -3026,7 +3069,7 @@ function setTaxJurisdiction(j) {
   toast('Tax jurisdiction set to ' + j, 'success');
 }
 
-function setCostBasisMethod(m) {
+async function setCostBasisMethod(m) {
   const j = getTaxJurisdiction();
   if (j === 'UK') {
     // Locked — pooling is mandatory under HMRC S.104.
@@ -3042,7 +3085,7 @@ function setCostBasisMethod(m) {
   }
   if (m !== 'pooling' && m !== 'fifo' && m !== 'specific') return;
   if (_hasDisposalsThisTaxYear()) {
-    if (!confirm('Changing the cost-basis method mid-year re-bases gains for disposals already recorded in this tax year. Continue?')) {
+    if (!(await confirmDialog({ title: 'Change cost-basis method?', ok: 'Change', danger: false, message: 'Changing the cost-basis method mid-year re-bases gains for disposals already recorded in this tax year. Continue?' }))) {
       syncCostBasisSettingsUI();
       return;
     }
@@ -3054,11 +3097,11 @@ function setCostBasisMethod(m) {
 }
 
 // v3.12.0: UK — count Steam Market (wallet) sales as CGT disposals.
-function setUkCountSteam(on) {
+async function setUkCountSteam(on) {
   const cur = TAX_PROFILES.UK.countsSteam();
   if (!!on === cur) return;
   if (_hasDisposalsThisTaxYear()) {
-    if (!confirm('This changes which of this tax year\u2019s recorded sales count toward CGT, so your reported gains will change. Continue?')) {
+    if (!(await confirmDialog({ title: 'Change what counts for CGT?', ok: 'Change', danger: false, message: 'This changes which of this tax year\u2019s recorded sales count toward CGT, so your reported gains will change. Continue?' }))) {
       syncCostBasisSettingsUI();
       return;
     }
@@ -4306,10 +4349,10 @@ function commitTradeDate(id, value) {
   toast('Sale date set to ' + value, 'success');
 }
 
-function deleteTrade(id) {
+async function deleteTrade(id) {
   const t = tradeHistory.find(x => x.id === id);
   if (!t) return;
-  if (!confirm('Delete this trade?\n\n' + t.name + ' · sold ' + t.sellDate + ' · qty ' + t.qty + '\n\nThis only removes the trade-history record. It does NOT restore the item to your holdings or play skins.')) return;
+  if (!(await confirmDialog({ title: 'Delete trade', ok: 'Delete', danger: true, message: 'Delete this trade?\n\n' + t.name + ' · sold ' + t.sellDate + ' · qty ' + t.qty + '\n\nThis only removes the trade-history record. It does NOT restore the item to your holdings or play skins.' }))) return;
   // Atomic: re-read canonical history, remove, write back.
   const stored = (function(){ try { return JSON.parse(window._store['cs2vault_history']) || []; } catch { return tradeHistory; } })();
   tradeHistory = stored.filter(x => x.id !== id);
@@ -4374,7 +4417,7 @@ function renderAnalytics() {
   tradeHistory.forEach(t => {
     const m = t.sellDate ? t.sellDate.slice(0,7) : 'Unknown';
     if (!monthly[m]) monthly[m] = { profit:0, trades:0 };
-    const gross = t.sellPrice * t.qty, fee = gross * (t.feePercent/100);
+    const gross = t.sellPrice * t.qty, fee = tradeFee(t);
     monthly[m].profit += gross - fee - (t.buyPrice * t.qty);
     monthly[m].trades++;
   });
@@ -4707,8 +4750,8 @@ async function saveItem() {
   saveData(holdings); renderHoldings(); updateStats(); closeModal('itemModal');
   toast(editId ? 'Item updated' : 'Item added!', 'success');
 }
-function deleteItem(id) {
-  if (!confirm('Delete this holding?')) return;
+async function deleteItem(id) {
+  if (!(await confirmDialog({ title: 'Delete holding', ok: 'Delete', danger: true, message: 'Delete this holding?' }))) return;
   // Atomic: re-read storage before mutating (v2.4.3 pattern)
   const fresh = loadData();
   const removed = fresh.find(h => h.id === id);
@@ -4780,13 +4823,13 @@ function updateBulkBar() {
   }
 }
 
-function bulkDeleteSelected() {
+async function bulkDeleteSelected() {
   const n = _bulkSel.size;
   if (!n) return;
   const sel = holdings.filter(h => _bulkSel.has(h.id));
   const invested = sel.reduce((a, h) => a + h.buyPrice * h.qty, 0);
   const preview = sel.slice(0, 5).map(h => '• ' + h.name).join('\n') + (n > 5 ? '\n…and ' + (n - 5) + ' more' : '');
-  if (!confirm('Delete ' + n + ' holding' + (n !== 1 ? 's' : '') + ' (' + fmtMoney(invested, 2) + ' invested)?\n\n' + preview + '\n\nThis does NOT record any sales — records are simply removed.')) return;
+  if (!(await confirmDialog({ title: 'Delete holdings', ok: 'Delete', danger: true, message: 'Delete ' + n + ' holding' + (n !== 1 ? 's' : '') + ' (' + fmtMoney(invested, 2) + ' invested)?\n\n' + preview + '\n\nThis does NOT record any sales — records are simply removed.' }))) return;
   // Atomic: re-read storage, filter, write back
   const fresh = loadData();
   const removed = fresh.filter(h => _bulkSel.has(h.id));
@@ -6103,10 +6146,10 @@ async function saveSkin() {
   toast(editId ? 'Play skin updated' : 'Play skin added!', 'success');
 }
 
-function deleteSkin(id) {
+async function deleteSkin(id) {
   const skin = skins.find(s => s.id === id);
   if (!skin) return;
-  if (!confirm(`Delete "${skin.name}" from Play Skins? This does not record a sale.`)) return;
+  if (!(await confirmDialog({ title: 'Delete play skin', ok: 'Delete', danger: true, message: `Delete "${skin.name}" from Play Skins? This does not record a sale.` }))) return;
   const live = loadSkins() || skins;
   const removed = live.find(s => s.id === id);
   skins = live.filter(s => s.id !== id);
@@ -6355,7 +6398,7 @@ function getMonthlyData() {
   tradeHistory.forEach(t => {
     const m = t.sellDate ? t.sellDate.slice(0,7) : 'Unknown';
     if (!monthly[m]) monthly[m] = { profit:0, revenue:0, fees:0, trades:0 };
-    const gross = t.sellPrice * t.qty, fee = gross * (t.feePercent/100);
+    const gross = t.sellPrice * t.qty, fee = tradeFee(t);
     monthly[m].revenue += gross;
     monthly[m].fees += fee;
     monthly[m].profit += gross - fee - (t.buyPrice * t.qty);
@@ -7419,7 +7462,7 @@ const BACKUP_FIELD_MAP = {
 const BACKUP_NEVER_DELETE = new Set(['cs2vault_licence', 'cs2vault_licence_state', 'cs2vault_trial_start']);
 
 async function importAllData() {
-  if (!confirm('Restore from a CS2 Vault backup file?\n\nThis REPLACES your current holdings, history, snapshots, skins and settings with the backup contents.')) return;
+  if (!(await confirmDialog({ title: 'Restore backup', ok: 'Choose file', danger: false, message: 'Restore from a CS2 Vault backup file?\n\nThis REPLACES your current holdings, history, snapshots, skins and settings with the backup contents.' }))) return;
 
   const result = await window.cs2vault.importOpen({ filters: [
     { name: 'CS2 Vault Backup', extensions: ['json'] },
@@ -7443,7 +7486,7 @@ async function importAllData() {
   const summary = counts.length ? counts.join(', ') : 'contents could not be summarised';
   const when = String(backup.exportedAt).slice(0, 10);
   const ver = backup.version ? ' (app v' + backup.version + ')' : '';
-  if (!confirm('Backup from ' + when + ver + '\n' + summary + '\n\nLast chance — replace ALL current data with this backup?')) return;
+  if (!(await confirmDialog({ title: 'Replace all data?', ok: 'Replace everything', danger: true, message: 'Backup from ' + when + ver + '\n' + summary + '\n\nLast chance — replace ALL current data with this backup?' }))) return;
 
   let restored = 0, deleted = 0;
   try {
@@ -7467,9 +7510,9 @@ async function importAllData() {
   setTimeout(() => location.reload(), 900);
 }
 
-function clearAllData() {
-  if (!confirm('⚠ This will delete ALL your holdings, history, snapshots and settings.\n\nAre you absolutely sure?')) return;
-  if (!confirm('Last chance — delete everything?')) return;
+async function clearAllData() {
+  if (!(await confirmDialog({ title: 'Clear all data', ok: 'Continue', danger: true, message: '⚠ This will delete ALL your holdings, history, snapshots and settings.\n\nAre you absolutely sure?' }))) return;
+  if (!(await confirmDialog({ title: 'Delete everything?', ok: 'Delete everything', danger: true, message: 'Last chance — delete everything?' }))) return;
   // NOTE: cs2vault_licence / cs2vault_licence_state / cs2vault_trial_start are
   // deliberately NOT cleared here — wiping a paid licence on "clear data" would
   // lock a paying customer out of a purchase they made. Use Settings → Remove
@@ -8076,7 +8119,7 @@ async function importCSV() {
     return;
   }
 
-  if (!confirm(`Import ${items.length} item(s)? (${skipped} skipped)\n\nThis will add them to your holdings.`)) return;
+  if (!(await confirmDialog({ title: 'Import holdings', ok: 'Import', danger: false, message: `Import ${items.length} item(s)? (${skipped} skipped)\n\nThis will add them to your holdings.` }))) return;
 
   holdings.push(...items);
   saveData(holdings);
@@ -8754,7 +8797,7 @@ async function suDisconnect() {
 }
 
 async function suForgetSession() {
-  if (!confirm('Remove the saved Steam session from this machine? You will need your password next time.')) return;
+  if (!(await confirmDialog({ title: 'Forget Steam session', ok: 'Forget', danger: true, message: 'Remove the saved Steam session from this machine? You will need your password next time.' }))) return;
   try { await window.cs2vault.gc.clearToken(); } catch (e) {}
   const saved = _suEl('suSavedRow');
   if (saved) saved.style.display = 'none';
@@ -9009,6 +9052,41 @@ async function confirmSuImport() {
 // ========================
 // UTILS
 // ========================
+// In-app replacement for the native confirm() box. Resolves true or false.
+// Cancel has the focus on destructive questions, so a stray Enter is harmless.
+let _confirmDone = null;
+function confirmDialog(opts) {
+  if (_confirmDone) _confirmDone(false);
+  const overlay = document.getElementById('confirmModal');
+  const ok = document.getElementById('confirmOk');
+  const cancel = document.getElementById('confirmCancel');
+  const before = document.activeElement;
+  document.getElementById('confirmTitle').textContent = opts.title;
+  document.getElementById('confirmMessage').textContent = opts.message;
+  ok.textContent = opts.ok;
+  ok.className = 'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary');
+  overlay.classList.add('open');
+  (opts.danger ? cancel : ok).focus();
+  return new Promise(resolve => {
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+      else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === ok ? cancel : ok).focus(); }
+    };
+    const done = result => {
+      _confirmDone = null;
+      document.removeEventListener('keydown', onKey, true);
+      ok.onclick = cancel.onclick = overlay.onclick = null;
+      overlay.classList.remove('open');
+      if (before && before.focus) before.focus();
+      resolve(result);
+    };
+    _confirmDone = done;
+    document.addEventListener('keydown', onKey, true);
+    ok.onclick = () => done(true);
+    cancel.onclick = () => done(false);
+    overlay.onclick = e => { if (e.target === overlay) done(false); };
+  });
+}
 function openModal(id){document.getElementById(id).classList.add('open');}
 function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(msg,type='info'){const c=document.getElementById('toastContainer');const t=document.createElement('div');t.className=`toast ${type}`;t.innerHTML=`<span>${{success:'✓',error:'✕',info:'ℹ'}[type]}</span><span>${msg}</span>`;c.appendChild(t);setTimeout(()=>t.remove(),4000);}

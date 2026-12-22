@@ -1,10 +1,25 @@
 # CS2 Vault — Project State
 
-Last updated: 22 December 2026 (v3.12.1: automated release pipeline) | Current version: v3.12.1
+Last updated: 22 December 2026 (v3.13.0: honest value cards, Holdings table, offline charts/fonts, in-app confirm boxes) | Current version: v3.13.0
 
 ---
 
 ## What's Been Built (Complete)
+
+### v3.13.0 — Value cards, Holdings table, offline assets, confirm boxes ✅
+Clears most of the Sep 2026 audit's Tier 1 list. No tax-engine, storage-schema, Steam login or updater changes.
+
+- **Value cards:** "Current Value" took CSFloat's 2% off mostly Steam prices. Now two views that never mix (`calcPortfolioValue`): **Market Value** (`getBestPrice`, no fees; its P&L equals the sum of the table's P&L column) and **Cash on CSFloat** (CSFloat price less 2%, with **P&L If Cashed Out**). Items with no price are left out of value and cost, and counted as "unpriced"
+- **Holdings table:** Refreshed column filled in; ROI column removed (same % is in the P&L pill, and its sort never worked); buttons back under Actions; tighter padding so all buttons fit at ~1,385px, sideways scroll below that
+- **Colours:** `--orange` and `--bg3` defined
+- **Realised Profit:** card and figure go red for a loss
+- **Fees:** `updateStats`, monthly analytics and monthly export use `tradeFee(t)` (saved `feeAmount` first)
+- **Offline:** Chart.js 4.4.1, annotation plugin 3.0.1 and all fonts bundled in `assets/vendor` + `assets/fonts` (`src/fonts.css`); CDN hosts removed from the CSP
+- **Confirm boxes:** `await confirmDialog({title, message, ok, danger})` replaces all 15 native `confirm()` calls. Cancel has focus on destructive questions. Never add a native `confirm()` again
+
+**KNOWN BUGS, fix next (saved data, so test build on Rudi's PC first):**
+- `seedIfMissing()` / `seedNewItems()` run on every launch of an "existing" install: deleted or sold-out original items (and `trade001`-`trade011`) come back, and if no holding is named "Clutch Case" the WHOLE holdings list is overwritten with the original one
+- `renderHoldings()` throws when an item has a £0 buy price and a live price (`pnlPct` is null), which blanks the whole table
 
 ### v3.12.1 — Automated release pipeline ✅
 CI-only release, **zero src changes**. Replaces the zip → unzip → commit → tag → push routine.
