@@ -25,6 +25,7 @@ jobs:
           node test-tax-engine.js
           node test-schema-mapping.js
           node test-su-merge-plan.js
+          node test-sell-listings.js
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-artifact@v4

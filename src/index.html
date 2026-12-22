@@ -77,6 +77,11 @@ tr:hover td{background:rgba(232,153,60,.03);}
 .cgt-plan-head{font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);margin-bottom:6px;}
 .cgt-plan-line{margin-top:4px;line-height:1.5;}
 .bridge-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;font-weight:700;background:rgba(167,139,250,.12);color:var(--purple);border:1px solid rgba(167,139,250,.35);margin-left:5px;vertical-align:middle;}
+.selling-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;font-weight:700;background:rgba(251,191,36,.12);color:var(--gold);border:1px solid rgba(251,191,36,.35);margin-left:5px;vertical-align:middle;white-space:nowrap;}
+#listingsTable th{cursor:default;}
+.sold-line{display:grid;grid-template-columns:90px auto 100px 1fr auto;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;color:var(--text3);}
+.sold-line input{width:100%;background:var(--surface2);border:1px solid var(--border2);border-radius:6px;padding:9px 10px;color:var(--text);font-family:'Exo 2',sans-serif;font-size:13px;outline:none;}
+.sold-line input:focus{border-color:var(--accent);}
 .tuf-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;font-weight:700;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);margin-left:5px;vertical-align:middle;}
 .mono{font-family:'Share Tech Mono',monospace;font-size:12px;}
 .price-loading{color:var(--text3);font-style:italic;font-size:11px;}
@@ -334,7 +339,7 @@ tr:hover .row-actions{opacity:1;}
 @media(max-width:900px){.arb-summary{grid-template-columns:repeat(2,1fr);}}
 
 /* ===== SELL MODAL BUTTONS ===== */
-.sell-plat-btn.active{background:var(--accent) !important;color:#fff !important;border-color:var(--accent) !important;}
+.sell-plat-btn.active,.list-plat-btn.active{background:var(--accent) !important;color:#fff !important;border-color:var(--accent) !important;}
 .sell-mode-btn.active{background:var(--accent) !important;color:#fff !important;border-color:var(--accent) !important;}
 
 /* ===== CGT SUMMARY ===== */
@@ -508,6 +513,7 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 
 <nav>
   <button class="nav-tab active" onclick="switchTab('holdings',this)">Holdings</button>
+  <button class="nav-tab" onclick="switchTab('selling',this)">Selling</button>
   <button class="nav-tab" onclick="switchTab('history',this)">Trade History</button>
   <button class="nav-tab" onclick="switchTab('analytics',this)">Analytics</button>
   <button class="nav-tab" onclick="switchTab('skins',this)">Play Skins</button>
@@ -586,6 +592,16 @@ header button, header input, header a { -webkit-app-region: no-drag; }
         <th onclick="sortTable('pnl')">P&L ↕</th><th>Refreshed</th><th>Actions</th>
       </tr></thead><tbody id="holdingsBody"></tbody></table>
       <div class="empty-state" id="holdingsEmpty" style="display:none"><div class="empty-icon">◈</div><h3>No Holdings</h3><p>Click + Add Item to get started</p></div>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="tab-selling">
+    <div class="toolbar"><span class="mono" id="listingsTotal" style="color:var(--text2);"></span></div>
+    <div class="table-wrap" style="overflow-x:auto;">
+      <table id="listingsTable"><thead><tr>
+        <th>Item</th><th>Platform</th><th>Listed</th><th>Price</th><th>You get each</th><th>Total after fees</th><th>Date listed</th><th>Actions</th>
+      </tr></thead><tbody id="listingsBody"></tbody></table>
+      <div class="empty-state" id="listingsEmpty" style="display:none"><div class="empty-icon">◈</div><h3>Nothing Listed</h3><p>Hover over an item in Holdings and click List</p></div>
     </div>
   </div>
 
@@ -1598,6 +1614,49 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 </div>
 
 <!-- Sell Modal -->
+<div class="modal-overlay" id="listModal">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">List <span>For Sale</span></div><button class="modal-close" onclick="closeModal('listModal')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="listHoldingId"><input type="hidden" id="listListingId">
+      <div class="form-row"><label>Item</label><input type="text" id="listItemName" readonly style="opacity:.6"></div>
+      <div class="form-row"><label>Listed on</label>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-secondary btn-sm list-plat-btn" data-platform="steam" onclick="setListPlatform('steam')">🟦 Steam (15%)</button>
+          <button class="btn btn-secondary btn-sm list-plat-btn" data-platform="csfloat" onclick="setListPlatform('csfloat')">🟠 CSFloat (2%)</button>
+          <button class="btn btn-secondary btn-sm list-plat-btn" data-platform="custom" onclick="setListPlatform('custom')">✎ Custom</button>
+        </div>
+      </div>
+      <div class="form-row" id="listFeeRow" style="display:none;"><label>Custom Fee %</label><input type="number" id="listFee" value="2" step="0.1" oninput="updateListCalc()"></div>
+      <div class="form-two">
+        <div class="form-row"><label id="listQtyLabel">Quantity</label><input type="number" id="listQty" min="1" step="1" oninput="updateListCalc()"></div>
+        <div class="form-row"><label>Price each (before fees)</label><div style="display:flex;gap:6px;"><input type="number" id="listPrice" step="0.01" oninput="updateListCalc()" style="flex:1;min-width:0;"><select id="listCcy" class="ccy-select" onchange="updateListCalc()" style="width:auto;"></select></div></div>
+      </div>
+      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:14px;margin-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center;">
+        <div><div class="sold-col-label">You get each</div><div class="sold-col-val" id="listEach">£0.00</div></div>
+        <div><div class="sold-col-label">Total after fees</div><div class="sold-col-val" id="listTotal">£0.00</div></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('listModal')">Cancel</button><button class="btn btn-primary" onclick="saveListing()">Save Listing</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="soldModal">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">Confirm <span>Sold</span></div><button class="modal-close" onclick="closeModal('soldModal')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="soldListingId">
+      <div id="soldIntro" style="font-size:13px;margin-bottom:14px;"></div>
+      <div class="form-row"><label>Date Sold</label><input type="date" id="soldDate"></div>
+      <div class="form-row" style="margin-bottom:6px;"><label>How many sold, at what price (before fees)</label></div>
+      <div id="soldLines"></div>
+      <button class="btn btn-secondary btn-sm" onclick="addSoldLine()">+ Another price</button>
+      <div class="mono" id="soldSummary" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:14px;margin-top:14px;text-align:center;"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('soldModal')">Cancel</button><button class="btn btn-primary" id="soldConfirm" onclick="confirmSold()">Confirm sold</button></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="sellModal">
   <div class="modal">
     <div class="modal-header"><div class="modal-title">Sell <span>Item</span></div><button class="modal-close" onclick="closeModal('sellModal')">✕</button></div>
@@ -1700,6 +1759,8 @@ const STORE_KEYS = [
   'cs2vault_benchmarks',
   // --- v3.12.0: UK — count Steam Market sales as CGT disposals ('1'/'0'; unset = counted) ---
   'cs2vault_uk_count_steam',
+  // --- v3.14.0: Selling tab ---
+  'cs2vault_sell_listings',
 ];
 
 window._store = {};
@@ -1744,6 +1805,7 @@ async function initStore() {
 }
 </script>
 <script src="su-merge-plan.js"></script>
+<script src="sell-listings.js"></script>
 <script src="app.js"></script>
 <script>
   // Bootstrap: load storage then init the app

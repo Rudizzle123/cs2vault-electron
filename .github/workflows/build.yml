@@ -42,6 +42,9 @@ jobs:
       - name: Storage unit merge tests
         run: node test-su-merge-plan.js
 
+      - name: Selling tab and fee tests
+        run: node test-sell-listings.js
+
       - name: Decide whether this version needs releasing
         id: version
         env:

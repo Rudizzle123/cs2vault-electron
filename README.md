@@ -132,7 +132,13 @@ Professional CS2 investment portfolio tracker built with Electron. Track holding
 - **Background auto-refresh** — Settings → Background Auto-Refresh (Off / 1h / 3h default / 6h). Silently refreshes stale holdings + play skin prices on the interval and once ~15s after launch, so prices are already warm when you open the app
 - Single-item ↻ buttons always fetch immediately (no staleness skip)
 
+### Selling Tab (v3.14.0)
+- **List** on a Holdings row notes how many units are up for sale, where and at what price, with the after-fee amount. Several listings per item are fine
+- Listings are notes only: stock, value and tax move when you hit **Sold**. Confirm all of them, or add a line per price (50 at £0.49, 20 at £0.47); the rest stay listed
+- Included in the JSON backup
+
 ### Sell Modal
+- Steam sales use Steam's real fee (added on top of what you receive, per item), so £0.49 pays £0.43
 - Platform quick-select buttons: CSFloat (2%), Steam (15%), Custom
 - Two input modes: per-unit sell price OR total received after fees
 - Works for both holdings and play skins
