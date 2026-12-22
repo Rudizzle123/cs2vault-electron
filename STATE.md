@@ -4,6 +4,21 @@ Last updated: 22 December 2026 (v3.13.1: app no longer re-adds or overwrites hol
 
 ---
 
+## Start Here (handover, 22 Dec 2026)
+
+**Live:** v3.13.1. Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
+**Direction:** the app is Rudi's own cash-out and CGT tool. Selling it is not a current priority, so the launch gate below is parked.
+
+**Still to confirm:** v3.13.1 opens on Rudi's PC with holdings unchanged.
+
+**Next up (Rudi picks):**
+1. **Cashout Planner (Phase 7)**, spec in `CASHOUT-PLANNER-BRIEF.md`. Update the brief first: Steam sales now count for CGT, so a routed item has two disposals (Steam sale, then bridge skin)
+2. **Dependency security updates:** `npm audit` on 22 Dec shows 24 advisories (1 critical, 14 high); 9 are in packages that ship with the app, none critical. Includes Electron, `electron-updater` and `steam-user`, so it needs a test build
+3. **Remaining audit items:** item thumbnails, SVG icons instead of emoji, larger text, right-aligned numbers, sticky headers, keyboard shortcuts, hiding the Pro preview toggle. Move the inline CSS into `src/styles.css` before visual work
+
+---
+
 ## What's Been Built (Complete)
 
 ### v3.13.1 — Holdings no longer come back or get overwritten at launch ✅
