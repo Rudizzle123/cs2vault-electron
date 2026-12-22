@@ -1,10 +1,17 @@
 # CS2 Vault — Project State
 
-Last updated: 22 December 2026 (v3.13.0: honest value cards, Holdings table, offline charts/fonts, in-app confirm boxes) | Current version: v3.13.0
+Last updated: 22 December 2026 (v3.13.1: app no longer re-adds or overwrites holdings at launch) | Current version: v3.13.1
 
 ---
 
 ## What's Been Built (Complete)
+
+### v3.13.1 — Holdings no longer come back or get overwritten at launch ✅
+- **Data-loss bug:** on every launch of an "existing" install, `seedNewItems()` re-added any missing original holding or trade (by id), and `seedIfMissing()` overwrote the WHOLE holdings list if nothing was named "Clutch Case". Play skins and historical snapshots had the same pattern. All built-in personal data is now deleted from the code
+- **RULE:** start-up code (`migrateStoredData()`) may correct saved records but must never add, remove or replace any
+- Items that came back before this fix are not removed automatically; they look identical to real holdings, so Rudi deletes any he no longer owns
+- **£0 buy price:** an item with a £0 buy price and a live price no longer blanks the Holdings or Play Skins table; it shows the £ profit without a %
+- **Test builds:** pushing to the `test-build` branch builds an installer as a workflow artifact and publishes nothing
 
 ### v3.13.0 — Value cards, Holdings table, offline assets, confirm boxes ✅
 Clears most of the Sep 2026 audit's Tier 1 list. No tax-engine, storage-schema, Steam login or updater changes.
@@ -16,10 +23,6 @@ Clears most of the Sep 2026 audit's Tier 1 list. No tax-engine, storage-schema, 
 - **Fees:** `updateStats`, monthly analytics and monthly export use `tradeFee(t)` (saved `feeAmount` first)
 - **Offline:** Chart.js 4.4.1, annotation plugin 3.0.1 and all fonts bundled in `assets/vendor` + `assets/fonts` (`src/fonts.css`); CDN hosts removed from the CSP
 - **Confirm boxes:** `await confirmDialog({title, message, ok, danger})` replaces all 15 native `confirm()` calls. Cancel has focus on destructive questions. Never add a native `confirm()` again
-
-**KNOWN BUGS, fix next (saved data, so test build on Rudi's PC first):**
-- `seedIfMissing()` / `seedNewItems()` run on every launch of an "existing" install: deleted or sold-out original items (and `trade001`-`trade011`) come back, and if no holding is named "Clutch Case" the WHOLE holdings list is overwritten with the original one
-- `renderHoldings()` throws when an item has a £0 buy price and a live price (`pnlPct` is null), which blanks the whole table
 
 ### v3.12.1 — Automated release pipeline ✅
 CI-only release, **zero src changes**. Replaces the zip → unzip → commit → tag → push routine.

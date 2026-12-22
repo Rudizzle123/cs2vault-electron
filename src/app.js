@@ -859,89 +859,6 @@ function renderPriceHistoryChart() {
 
 let holdings = [];
 let tradeHistory = [];
-// Seed new holdings and trade history if missing
-function seedNewItems() {
-  // Add missing holdings
-  const existingH = JSON.parse(window._store['cs2vault_holdings'] || '[]');
-  const newItems = [
-    {id:'case011',name:'Fever Case',                type:'case',qty:679, buyPrice:0.566,  buyDate:'',marketHash:'Fever Case',                notes:'Hold target: 2027 March-April',category:'austin',prices:null},
-    {id:'case012',name:'Anubis Collection Package', type:'case',qty:84,  buyPrice:2.031,  buyDate:'',marketHash:'Anubis Collection Package', notes:'Total invested: £170.56',category:'austin',prices:null},
-    {id:'case013',name:'CS:GO Weapon Case',                    type:'case',   qty:3,  buyPrice:80.261, buyDate:'',marketHash:'CS:GO Weapon Case',                    notes:'3 remaining of original 7',category:'austin',prices:null},
-    {id:'sticker001',name:'Austin Legends Oct 2025 Capsule',   type:'sticker',qty:24, buyPrice:0.29,   buyDate:'',marketHash:'Austin 2025 Legends Sticker Capsule',   notes:'Total invested: £6.96',category:'austin',prices:null},
-    {id:'sticker002',name:'Mongolz (Holo) | Austin 2025',      type:'sticker',qty:2,  buyPrice:2.60,   buyDate:'',marketHash:'Sticker | The Mongolz (Holo) | Austin 2025',      notes:'Total invested: £5.20',category:'austin',prices:null},
-    {id:'sticker003',name:'Team Liquid (Holo) | Austin 2025',  type:'sticker',qty:1,  buyPrice:13.61,  buyDate:'',marketHash:'Sticker | Team Liquid (Holo) | Austin 2025',  notes:'Total invested: £13.61',category:'austin',prices:null},
-    {id:'sticker004',name:'Natus Vincere (Gold) | Austin 2025',type:'sticker',qty:1,  buyPrice:1.80,   buyDate:'',marketHash:'Sticker | Natus Vincere (Gold) | Austin 2025',notes:'Total invested: £1.80',category:'austin',prices:null},
-    {id:'charm001',name:'Die-cast AK (Orange)',type:'armory',qty:2, buyPrice:5.98, buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Orange)',notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm002',name:'Die-cast AK (Blue)',  type:'armory',qty:23,buyPrice:5.75, buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Blue)',  notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm003',name:'Die-cast AK (Gold)',  type:'armory',qty:11,buyPrice:5.80, buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Gold)',  notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm004',name:'Die-cast AK (Red)',   type:'armory',qty:28,buyPrice:14.76,buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Red)',   notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm005a',name:'Diamond Dog (Low ID)',type:'armory',qty:3, buyPrice:14.00,buyDate:'2025-10-01',marketHash:'Charm | Diamond Dog',notes:'Low ID <10k pattern, 1st Gen Oct 2025',prices:null},
-    {id:'charm005b',name:'Diamond Dog',              type:'armory',qty:3, buyPrice:14.00,buyDate:'2025-10-01',marketHash:'Charm | Diamond Dog',notes:'Standard, 1st Gen Oct 2025',prices:null},
-    {id:'charm006',name:'Hot Wurst',           type:'armory',qty:4, buyPrice:24.04,buyDate:'2025-10-01',marketHash:'Charm | Hot Wurst',           notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm007',name:'Hot Howl',               type:'armory',qty:6,   buyPrice:37.91,  buyDate:'2025-10-01',marketHash:'Charm | Hot Howl',               notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'sticker010',name:'Hypnoteyes',             type:'sticker',qty:1282,buyPrice:1.258,  buyDate:'2025-09-01',marketHash:'Sticker | Hypnoteyes (Holo)',             notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker011',name:'Sticker Clown Nose',     type:'sticker',qty:330, buyPrice:0.3112, buyDate:'2025-09-01',marketHash:'Sticker | Clown Nose (Holo)',             notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker012',name:'Taste Buddy (Holo)',     type:'sticker',qty:20,  buyPrice:5.5315, buyDate:'2025-09-01',marketHash:'Sticker | Taste Buddy (Holo)',     notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker013',name:'Blinky',                 type:'sticker',qty:100, buyPrice:0.27,   buyDate:'2025-09-01',marketHash:'Sticker | Blinky (Holo)',                 notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker014',name:'Flex',                   type:'sticker',qty:626, buyPrice:0.6065, buyDate:'2025-09-01',marketHash:'Sticker | Flex (Holo)',                   notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker015',name:'Chompers',               type:'sticker',qty:574, buyPrice:0.2891, buyDate:'2025-09-01',marketHash:'Sticker | Chompers (Holo)',               notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker016',name:'From The Deep',          type:'sticker',qty:1432,buyPrice:0.1747, buyDate:'2025-09-01',marketHash:'Sticker | From the Deep (Holo)',          notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker017',name:'Glare',                  type:'sticker',qty:2000,buyPrice:0.133,  buyDate:'2025-09-01',marketHash:'Sticker | Glare (Holo)',                  notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker018',name:'Ribbon Tie',             type:'sticker',qty:110, buyPrice:0.3273, buyDate:'2025-09-01',marketHash:'Sticker | Ribbon Tie (Holo)',             notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker019',name:'Fly High',               type:'sticker',qty:31,  buyPrice:0.159,  buyDate:'2025-09-01',marketHash:'Sticker | Fly High (Holo)',               notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker020',name:'From The Deep (Glitter)',type:'sticker',qty:401, buyPrice:0.51,   buyDate:'2025-09-01',marketHash:'Sticker | From the Deep (Glitter)',notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker021',name:'Bolt Strike',              type:'sticker',qty:198,  buyPrice:0.15,   buyDate:'2026-01-01',marketHash:'Sticker | Bolt Strike',              category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker022',name:'Bolt Charge',              type:'sticker',qty:1262, buyPrice:0.2667, buyDate:'2026-01-01',marketHash:'Sticker | Bolt Charge',              category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker023',name:'Boom Trail',               type:'sticker',qty:335,  buyPrice:0.09,   buyDate:'2026-01-01',marketHash:'Sticker | Boom Trail',               category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker024',name:'Boom Trail (Glitter)',     type:'sticker',qty:2741, buyPrice:0.2725, buyDate:'2026-01-01',marketHash:'Sticker | Boom Trail (Glitter)',     category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker025',name:'High Heat',                type:'sticker',qty:1117, buyPrice:0.6487, buyDate:'2026-01-01',marketHash:'Sticker | High Heat',                category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'gskin001',name:'M249 Spectrogram (FN)',    type:'skin',   qty:517, buyPrice:0.7028, buyDate:'2025-09-01',marketHash:'M249 | Spectrogram (Factory New)',          category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin002',name:'P2000 Coral Halftone (FN)',type:'skin',   qty:497, buyPrice:0.7444, buyDate:'2025-09-01',marketHash:'P2000 | Coral Halftone (Factory New)',        category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin003',name:'FAMAS Halftone (FN)',       type:'skin',   qty:190, buyPrice:0.7947, buyDate:'2025-09-01',marketHash:'FAMAS | Halftone Wash (Factory New)',               category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin004',name:'Galil NV (FN)',             type:'skin',   qty:159, buyPrice:0.7458, buyDate:'2025-09-01',marketHash:'Galil AR | NV (Factory New)',          category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin005',name:'SSG Halftone Whorl (FN)',   type:'skin',   qty:710, buyPrice:0.6778, buyDate:'2025-09-01',marketHash:'SSG 08 | Halftone Whorl (Factory New)',        category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin006',name:'MP5-SD Statics (FT)',        type:'skin',   qty:362, buyPrice:0.2382, buyDate:'2025-10-01',marketHash:'MP5-SD | Statics (Field-Tested)',             category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin007',name:'M249 Hypnosis (FT)',          type:'skin',   qty:396, buyPrice:0.2326, buyDate:'2025-10-01',marketHash:'M249 | Hypnosis (Field-Tested)',               category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin008',name:'SCAR-20 Trail Blazer (FT)',   type:'skin',   qty:418, buyPrice:0.2376, buyDate:'2025-10-01',marketHash:'SCAR-20 | Trail Blazer (Field-Tested)',        category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin009',name:'R8 Revolver Tango (FT)',      type:'skin',   qty:609, buyPrice:0.2348, buyDate:'2025-10-01',marketHash:'R8 Revolver | Tango (Field-Tested)',           category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin010',name:'AUG Luxe Trim (FT)',          type:'skin',   qty:796, buyPrice:0.2405, buyDate:'2025-10-01',marketHash:'AUG | Luxe Trim (Field-Tested)',               category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-  ];
-  let changed = false;
-  newItems.forEach(item => {
-    if (!existingH.some(h => h.id === item.id)) {
-      existingH.push(item);
-      changed = true;
-    }
-  });
-  if (changed) {
-    window._storeSet('cs2vault_holdings', JSON.stringify(existingH));
-    holdings = existingH;
-  }
-
-  // Add WC1 trade history if missing
-  const existingT = JSON.parse(window._store['cs2vault_history'] || '[]');
-  const wc1Trades = [
-    {id:'trade001',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:123.04,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade002',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:123.04,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade003',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:122.54,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade004',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:122.95,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade005',name:'Gamma Case',               type:'case',   qty:1,buyPrice:790.09,  sellPrice:1356.62, sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade006',name:'FAMAS BAD TRIP (MW)',      type:'skin',   qty:1,buyPrice:4.08,    sellPrice:36.54,   sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade007',name:'FAMAS STYX (FN)',          type:'skin',   qty:1,buyPrice:31.27,   sellPrice:86.31,   sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade008',name:'Gallery Case',             type:'case',   qty:1,buyPrice:524.53,  sellPrice:911.06,  sellDate:'',feePercent:2,platform:'csfloat'},
-    {id:'trade009',name:'STILETTO RUBY (MW)',       type:'knife',  qty:1,buyPrice:1279.24, sellPrice:1350.71, sellDate:'',feePercent:2,platform:'csfloat'},
-    {id:'trade010',name:'Austin Contenders',        type:'sticker',qty:1,buyPrice:140.4,   sellPrice:253.6,   sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade011',name:'G2 Austin (Holo)',         type:'sticker',qty:1,buyPrice:7.83,    sellPrice:11.25,   sellDate:'',feePercent:15,platform:'steam'},
-  ];
-  let tChanged = false;
-  wc1Trades.forEach(t => {
-    if (!existingT.some(h => h.id === t.id)) { existingT.push(t); tChanged = true; }
-  });
-  if (tChanged) {
-    window._storeSet('cs2vault_history', JSON.stringify(existingT));
-    tradeHistory = existingT;
-  }
-}
 let sortKey = 'name', sortDir = 1, currentFilter = '';
 
 // ========================
@@ -2452,7 +2369,7 @@ function renderHoldings() {
     const pnl = best != null ? (best - item.buyPrice) * item.qty : null;
     const pnlPct = (best != null && item.buyPrice > 0) ? ((best - item.buyPrice) / item.buyPrice * 100) : null;
     const pnlHtml = pnl != null
-      ? `<span class="pnl-pill ${pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnl >= 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(pnl), 2)} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)</span>`
+      ? `<span class="pnl-pill ${pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnl >= 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(pnl), 2)}${pnlPct != null ? ` (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)` : ''}</span>`
       : '<span class="price-loading">No price data</span>';
     const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : null;
     const staleMs = p.fetchedAt ? (Date.now() - p.fetchedAt) : null;
@@ -5472,26 +5389,6 @@ const BENCHMARK_DATA = {
 function loadSnapshots() { try { return JSON.parse(window._store[SNAPSHOT_KEY]) || []; } catch { return []; } }
 function saveSnapshots(d) { window._storeSet(SNAPSHOT_KEY, JSON.stringify(d)); }
 
-// Seed historical case-only data
-function seedHistoricalSnapshots() {
-  // Fresh installs start with no portfolio history — these are the developer's
-  // real monthly figures and must not appear on a new user's machine.
-  if (isFreshInstall()) return;
-  const existing = JSON.parse(window._store[SNAPSHOT_KEY] || '[]');
-  if (existing.some(s => s.source === 'historical')) return;
-  const historical = [
-    {date:'2025-09-03',categories:{case:{invested:11712.12,value:15377.03}},source:'historical'},
-    {date:'2025-10-03',categories:{case:{invested:14324.48,value:18113.38}},source:'historical'},
-    {date:'2025-11-03',categories:{case:{invested:15556.09,value:17707.76}},source:'historical'},
-    {date:'2025-12-03',categories:{case:{invested:16176.35,value:16937.37}},source:'historical'},
-    {date:'2026-01-03',categories:{case:{invested:16085.39,value:17453.32}},source:'historical'},
-    {date:'2026-02-03',categories:{case:{invested:16284.11,value:16491.04}},source:'historical'},
-    {date:'2026-03-03',categories:{case:{invested:16588.97,value:17014.81}},source:'historical'},
-  ];
-  const merged = [...historical, ...existing];
-  window._storeSet(SNAPSHOT_KEY, JSON.stringify(merged));
-}
-
 function takeSnapshot(auto) {
   const snaps = loadSnapshots();
   const cats = { case:{invested:0,value:0}, sticker:{invested:0,value:0}, armory:{invested:0,value:0}, skin:{invested:0,value:0}, knife:{invested:0,value:0} };
@@ -5949,20 +5846,6 @@ const SKINS_KEY = 'cs2vault_skins';
 function loadSkins() { try { return JSON.parse(window._store[SKINS_KEY]) || null; } catch { return null; } }
 function saveSkins(d) { window._storeSet(SKINS_KEY, JSON.stringify(d)); }
 
-const DEFAULT_SKINS = [
-  {id:'skin001',name:'Karambit Tiger Tooth (FN)',      type:'knife', qty:1,buyPrice:1295.95,marketHash:'★ Karambit | Tiger Tooth (Factory New)',       prices:null},
-  {id:'skin002',name:'M4A4 ASIIMOV (FT)',              type:'skin',  qty:1,buyPrice:267.09, marketHash:'M4A4 | Asiimov (Field-Tested)',                prices:null},
-  {id:'skin003',name:'GLOCK-18 AXIA (MW)',             type:'skin',  qty:1,buyPrice:71.00,  marketHash:'Glock-18 | Axia (Minimal Wear)',               prices:null},
-  {id:'skin004',name:'TEC-9 FUEL INJECTOR (MW)',       type:'skin',  qty:1,buyPrice:7.73,   marketHash:'Tec-9 | Fuel Injector (Minimal Wear)',         prices:null},
-  {id:'skin005',name:'UMP-45 GOLD BISMUTH (FN)',       type:'skin',  qty:1,buyPrice:18.08,  marketHash:'UMP-45 | Gold Bismuth (Factory New)',          prices:null},
-  {id:'skin006',name:'SPORTS GLOVES OMEGA (MW)',       type:'knife', qty:1,buyPrice:817.13, marketHash:'★ Sport Gloves | Omega (Minimal Wear)',        prices:null},
-  {id:'skin007',name:'USP-S BLACK LOTUS (FN)',         type:'skin',  qty:1,buyPrice:19.99,  marketHash:'USP-S | Black Lotus (Factory New)',            prices:null},
-  {id:'skin008',name:'GALIL AR RAINBOW SPOON (FN)',    type:'skin',  qty:1,buyPrice:67.23,  marketHash:'Galil AR | Rainbow Spoon (Factory New)',       prices:null},
-  {id:'skin009',name:'MAC-10 STALKER (BS)',            type:'skin',  qty:1,buyPrice:27.14,  marketHash:'MAC-10 | Stalker (Battle-Scarred)',            prices:null},
-  {id:'skin010',name:'Number K',                       type:'agent', qty:1,buyPrice:64.64,  marketHash:'Number K | The Professionals',                prices:null},
-  {id:'skin011',name:'DESERT EAGLE STARCADE (FN)',     type:'skin',  qty:1,buyPrice:300.24, marketHash:'Desert Eagle | Starcade (Factory New)',        prices:null},
-];
-
 // NOTE: skins is initialised in initApp() after initStore() completes,
 // so window._store is populated before we read from it.
 let skins = [];
@@ -5977,7 +5860,7 @@ function renderSkins() {
     const pnl = best != null ? (best - item.buyPrice) * item.qty : null;
     const pnlPct = (best != null && item.buyPrice > 0) ? ((best - item.buyPrice) / item.buyPrice * 100) : null;
     const pnlHtml = pnl != null
-      ? `<span class="pnl-pill ${pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnl >= 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(pnl), 2)} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)</span>`
+      ? `<span class="pnl-pill ${pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnl >= 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(pnl), 2)}${pnlPct != null ? ` (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)` : ''}</span>`
       : '<span class="price-loading">—</span>';
     const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : 'Never';
     return `<tr data-id="${item.id}">
@@ -9172,95 +9055,15 @@ function detectInstallState() {
 function isFreshInstall() { return _isFreshInstall; }
 function hasOnboarded() { return window._store[ONBOARDED_KEY] === 'true'; }
 
-// Seed holdings if Clutch Case not already present
-function seedIfMissing() {
-  // Fresh installs start EMPTY — never seed the developer's personal portfolio.
-  if (isFreshInstall()) { holdings = []; return; }
-  const existing = JSON.parse(window._store['cs2vault_holdings'] || '[]');
-  if (existing.some(h => h.name === 'Clutch Case')) {
-    holdings = existing;
-    return;
-  }
-  const seeded = [
-    {id:'case001',name:'Clutch Case',     type:'case',qty:4342,buyPrice:0.584,buyDate:'',marketHash:'Clutch Case',     notes:'Total invested: £2535.31',prices:null},
-    {id:'case002',name:'Prisma Case',      type:'case',qty:3177,buyPrice:0.909,buyDate:'',marketHash:'Prisma Case',      notes:'Total invested: £2889.33',prices:null},
-    {id:'case003',name:'Prisma 2 Case',    type:'case',qty:2592,buyPrice:0.927,buyDate:'',marketHash:'Prisma 2 Case',    notes:'Total invested: £2401.93',prices:null},
-    {id:'case004',name:'Snakebite Case',   type:'case',qty:9071,buyPrice:0.362,buyDate:'',marketHash:'Snakebite Case',   notes:'Total invested: £3287.41',prices:null},
-    {id:'case005',name:'Horizon Case',     type:'case',qty:325, buyPrice:0.910,buyDate:'',marketHash:'Horizon Case',     notes:'Total invested: £295.75', prices:null},
-    {id:'case006',name:'Danger Zone Case', type:'case',qty:1472,buyPrice:0.905,buyDate:'',marketHash:'Danger Zone Case', notes:'Total invested: £1331.70',prices:null},
-    {id:'case007',name:'Revolver Case',    type:'case',qty:333, buyPrice:1.943,buyDate:'',marketHash:'Revolver Case',    notes:'Total invested: £646.95', prices:null},
-    {id:'case008',name:'Fracture Case',    type:'case',qty:1161,buyPrice:0.372,buyDate:'',marketHash:'Fracture Case',    notes:'Total invested: £432.33', prices:null},
-    {id:'case009',name:'Falchion Case',    type:'case',qty:1333,buyPrice:1.255,buyDate:'',marketHash:'Falchion Case',    notes:'Total invested: £1673.36',prices:null},
-    {id:'case010',name:'Recoil Case',       type:'case',qty:4477, buyPrice:0.245,  buyDate:'',    marketHash:'Recoil Case',                notes:'Total invested: £1094.90',prices:null},
-    {id:'case011',name:'Fever Case',         type:'case',qty:679,  buyPrice:0.566,  buyDate:'',    marketHash:'Fever Case',                 notes:'Hold target: 2027 March-April',prices:null},
-    {id:'case012',name:'Anubis Collection Package',type:'case',qty:84, buyPrice:2.031, buyDate:'', marketHash:'Anubis Collection Package',  notes:'Total invested: £170.56',prices:null},
-    {id:'case013',name:'CS:GO Weapon Case',  type:'case',qty:3,    buyPrice:80.261, buyDate:'',    marketHash:'CS:GO Weapon Case',          notes:'Total invested: £561.83 (7 originally)',prices:null},
-  ];
-  window._storeSet('cs2vault_holdings', JSON.stringify(seeded));
-  holdings = seeded;
-}
-
 // API key loaded inside initApp() after store is ready
 
-// Seed new holdings and trade history if missing
-function seedNewItems() {
-  // Fresh installs must start EMPTY — never inject the developer's holdings or
-  // trade history. The data-migration passes below (platform backfill, FX
-  // provenance, lots) are harmless no-ops on empty stores, so we skip the
-  // personal-data seeding and let migrations run on whatever exists.
-  if (isFreshInstall()) { return; }
-  // Add missing holdings
+// One-off upgrades to data the user already has. RULE: start-up code may correct
+// saved records but must NEVER add, remove or replace any. (Until v3.13.1 this
+// re-added a built-in portfolio on every launch, so sold items came back.)
+function migrateStoredData() {
+  if (isFreshInstall()) return;
   const existingH = JSON.parse(window._store['cs2vault_holdings'] || '[]');
-  const newItems = [
-    {id:'case011',name:'Fever Case',                type:'case',qty:679, buyPrice:0.566,  buyDate:'',marketHash:'Fever Case',                notes:'Hold target: 2027 March-April',prices:null},
-    {id:'case012',name:'Anubis Collection Package', type:'case',qty:84,  buyPrice:2.031,  buyDate:'',marketHash:'Anubis Collection Package', notes:'Total invested: £170.56',prices:null},
-    {id:'case013',name:'CS:GO Weapon Case',                    type:'case',   qty:3,  buyPrice:80.261, buyDate:'',marketHash:'CS:GO Weapon Case',                    notes:'3 remaining of original 7',prices:null},
-    {id:'sticker001',name:'Austin Legends Oct 2025 Capsule',   type:'sticker',qty:24, buyPrice:0.29,   buyDate:'',marketHash:'Austin 2025 Legends Sticker Capsule',   notes:'Total invested: £6.96',prices:null},
-    {id:'sticker002',name:'Mongolz (Holo) | Austin 2025',      type:'sticker',qty:2,  buyPrice:2.60,   buyDate:'',marketHash:'Sticker | The Mongolz (Holo) | Austin 2025',      notes:'Total invested: £5.20',prices:null},
-    {id:'sticker003',name:'Team Liquid (Holo) | Austin 2025',  type:'sticker',qty:1,  buyPrice:13.61,  buyDate:'',marketHash:'Sticker | Team Liquid (Holo) | Austin 2025',  notes:'Total invested: £13.61',prices:null},
-    {id:'sticker004',name:'Natus Vincere (Gold) | Austin 2025',type:'sticker',qty:1,  buyPrice:1.80,   buyDate:'',marketHash:'Sticker | Natus Vincere (Gold) | Austin 2025',notes:'Total invested: £1.80',prices:null},
-    {id:'charm001',name:'Die-cast AK (Orange)',type:'armory',qty:2, buyPrice:5.98, buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Orange)',notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm002',name:'Die-cast AK (Blue)',  type:'armory',qty:23,buyPrice:5.75, buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Blue)',  notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm003',name:'Die-cast AK (Gold)',  type:'armory',qty:11,buyPrice:5.80, buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Gold)',  notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm004',name:'Die-cast AK (Red)',   type:'armory',qty:28,buyPrice:14.76,buyDate:'2025-10-01',marketHash:'Charm | Die-cast AK (Red)',   notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm005a',name:'Diamond Dog (Low ID)',type:'armory',qty:3, buyPrice:14.00,buyDate:'2025-10-01',marketHash:'Charm | Diamond Dog',notes:'Low ID <10k pattern, 1st Gen Oct 2025',prices:null},
-    {id:'charm005b',name:'Diamond Dog',              type:'armory',qty:3, buyPrice:14.00,buyDate:'2025-10-01',marketHash:'Charm | Diamond Dog',notes:'Standard, 1st Gen Oct 2025',prices:null},
-    {id:'charm006',name:'Hot Wurst',           type:'armory',qty:4, buyPrice:24.04,buyDate:'2025-10-01',marketHash:'Charm | Hot Wurst',           notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'charm007',name:'Hot Howl',               type:'armory',qty:6,   buyPrice:37.91,  buyDate:'2025-10-01',marketHash:'Charm | Hot Howl',               notes:'1st Gen Armory Oct 2025',prices:null},
-    {id:'sticker010',name:'Hypnoteyes',             type:'sticker',qty:1282,buyPrice:1.258,  buyDate:'2025-09-01',marketHash:'Sticker | Hypnoteyes (Holo)',             notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker011',name:'Sticker Clown Nose',     type:'sticker',qty:330, buyPrice:0.3112, buyDate:'2025-09-01',marketHash:'Sticker | Clown Nose (Holo)',             notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker012',name:'Taste Buddy (Holo)',     type:'sticker',qty:20,  buyPrice:5.5315, buyDate:'2025-09-01',marketHash:'Sticker | Taste Buddy (Holo)',     notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker013',name:'Blinky',                 type:'sticker',qty:100, buyPrice:0.27,   buyDate:'2025-09-01',marketHash:'Sticker | Blinky (Holo)',                 notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker014',name:'Flex',                   type:'sticker',qty:626, buyPrice:0.6065, buyDate:'2025-09-01',marketHash:'Sticker | Flex (Holo)',                   notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker015',name:'Chompers',               type:'sticker',qty:574, buyPrice:0.2891, buyDate:'2025-09-01',marketHash:'Sticker | Chompers (Holo)',               notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker016',name:'From The Deep',          type:'sticker',qty:1432,buyPrice:0.1747, buyDate:'2025-09-01',marketHash:'Sticker | From the Deep (Holo)',          notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker017',name:'Glare',                  type:'sticker',qty:2000,buyPrice:0.133,  buyDate:'2025-09-01',marketHash:'Sticker | Glare (Holo)',                  notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker018',name:'Ribbon Tie',             type:'sticker',qty:110, buyPrice:0.3273, buyDate:'2025-09-01',marketHash:'Sticker | Ribbon Tie (Holo)',             notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker019',name:'Fly High',               type:'sticker',qty:31,  buyPrice:0.159,  buyDate:'2025-09-01',marketHash:'Sticker | Fly High (Holo)',               notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker020',name:'From The Deep (Glitter)',type:'sticker',qty:401, buyPrice:0.51,   buyDate:'2025-09-01',marketHash:'Sticker | From the Deep (Glitter)',notes:'Character Craft Sep 2025',category:'character',prices:null},
-    {id:'sticker021',name:'Bolt Strike',              type:'sticker',qty:198,  buyPrice:0.15,   buyDate:'2026-01-01',marketHash:'Sticker | Bolt Strike',              category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker022',name:'Bolt Charge',              type:'sticker',qty:1262, buyPrice:0.2667, buyDate:'2026-01-01',marketHash:'Sticker | Bolt Charge',              category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker023',name:'Boom Trail',               type:'sticker',qty:335,  buyPrice:0.09,   buyDate:'2026-01-01',marketHash:'Sticker | Boom Trail',               category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker024',name:'Boom Trail (Glitter)',     type:'sticker',qty:2741, buyPrice:0.2725, buyDate:'2026-01-01',marketHash:'Sticker | Boom Trail (Glitter)',     category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'sticker025',name:'High Heat',                type:'sticker',qty:1117, buyPrice:0.6487, buyDate:'2026-01-01',marketHash:'Sticker | High Heat',                category:'elemental',notes:'Elemental Craft Jan 2026',prices:null},
-    {id:'gskin001',name:'M249 Spectrogram (FN)',    type:'skin',   qty:517, buyPrice:0.7028, buyDate:'2025-09-01',marketHash:'M249 | Spectrogram (Factory New)',          category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin002',name:'P2000 Coral Halftone (FN)',type:'skin',   qty:497, buyPrice:0.7444, buyDate:'2025-09-01',marketHash:'P2000 | Coral Halftone (Factory New)',        category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin003',name:'FAMAS Halftone (FN)',       type:'skin',   qty:190, buyPrice:0.7947, buyDate:'2025-09-01',marketHash:'FAMAS | Halftone Wash (Factory New)',               category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin004',name:'Galil NV (FN)',             type:'skin',   qty:159, buyPrice:0.7458, buyDate:'2025-09-01',marketHash:'Galil AR | NV (Factory New)',          category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin005',name:'SSG Halftone Whorl (FN)',   type:'skin',   qty:710, buyPrice:0.6778, buyDate:'2025-09-01',marketHash:'SSG 08 | Halftone Whorl (Factory New)',        category:'graphic',notes:'Graphic Design Collection Sep/Oct 2025',prices:null},
-    {id:'gskin006',name:'MP5-SD Statics (FT)',        type:'skin',   qty:362, buyPrice:0.2382, buyDate:'2025-10-01',marketHash:'MP5-SD | Statics (Field-Tested)',             category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin007',name:'M249 Hypnosis (FT)',          type:'skin',   qty:396, buyPrice:0.2326, buyDate:'2025-10-01',marketHash:'M249 | Hypnosis (Field-Tested)',               category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin008',name:'SCAR-20 Trail Blazer (FT)',   type:'skin',   qty:418, buyPrice:0.2376, buyDate:'2025-10-01',marketHash:'SCAR-20 | Trail Blazer (Field-Tested)',        category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin009',name:'R8 Revolver Tango (FT)',      type:'skin',   qty:609, buyPrice:0.2348, buyDate:'2025-10-01',marketHash:'R8 Revolver | Tango (Field-Tested)',           category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-    {id:'gskin010',name:'AUG Luxe Trim (FT)',          type:'skin',   qty:796, buyPrice:0.2405, buyDate:'2025-10-01',marketHash:'AUG | Luxe Trim (Field-Tested)',               category:'gallery',notes:'Gallery Case Oct 2025',prices:null},
-  ];
   let changed = false;
-  newItems.forEach(item => {
-    if (!existingH.some(h => h.id === item.id)) {
-      existingH.push(item);
-      changed = true;
-    }
-  });
   // Migration (v2.5.1): Elemental Craft papers have no "(Holo)" variant on Steam -
   // fix wrongly-stored market hashes so the Steam lookup hits first time (no strip-retry needed)
   const HASH_FIXES = {
@@ -9281,25 +9084,8 @@ function seedNewItems() {
     holdings = existingH;
   }
 
-  // Add WC1 trade history if missing
   const existingT = JSON.parse(window._store['cs2vault_history'] || '[]');
-  const wc1Trades = [
-    {id:'trade001',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:123.04,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade002',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:123.04,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade003',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:122.54,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade004',name:'CS:GO Weapon Case',        type:'case',   qty:1,buyPrice:80.261,  sellPrice:122.95,  sellDate:'2026-02-20',feePercent:2,platform:'csfloat'},
-    {id:'trade005',name:'Gamma Case',               type:'case',   qty:1,buyPrice:790.09,  sellPrice:1356.62, sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade006',name:'FAMAS BAD TRIP (MW)',      type:'skin',   qty:1,buyPrice:4.08,    sellPrice:36.54,   sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade007',name:'FAMAS STYX (FN)',          type:'skin',   qty:1,buyPrice:31.27,   sellPrice:86.31,   sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade008',name:'Gallery Case',             type:'case',   qty:1,buyPrice:524.53,  sellPrice:911.06,  sellDate:'',feePercent:2,platform:'csfloat'},
-    {id:'trade009',name:'STILETTO RUBY (MW)',       type:'knife',  qty:1,buyPrice:1279.24, sellPrice:1350.71, sellDate:'',feePercent:2,platform:'csfloat'},
-    {id:'trade010',name:'Austin Contenders',        type:'sticker',qty:1,buyPrice:140.4,   sellPrice:253.6,   sellDate:'',feePercent:15,platform:'steam'},
-    {id:'trade011',name:'G2 Austin (Holo)',         type:'sticker',qty:1,buyPrice:7.83,    sellPrice:11.25,   sellDate:'',feePercent:15,platform:'steam'},
-  ];
   let tChanged = false;
-  wc1Trades.forEach(t => {
-    if (!existingT.some(h => h.id === t.id)) { existingT.push(t); tChanged = true; }
-  });
   // Migration: backfill missing platform on older records (infer from fee rate).
   // 15% fee = Steam Market sale (excluded from CGT); anything else = CSFloat.
   existingT.forEach(t => {
@@ -9369,22 +9155,13 @@ function initApp() {
   try { detectInstallState(); }        catch(e) { console.warn('[initApp] detectInstallState:', e); }
   // Vault Pro (Phase 4b): begin the no-card trial on a genuinely fresh install.
   try { ensureTrialStarted(); }        catch(e) { console.warn('[initApp] ensureTrialStarted:', e); }
-  try { seedHistoricalSnapshots(); } catch(e) { console.warn('[initApp] seedHistoricalSnapshots:', e); }
-  try { seedIfMissing(); }             catch(e) { console.warn('[initApp] seedIfMissing:', e); }
   try { holdings     = loadData(); }      catch(e) { console.warn('[initApp] loadData:', e); holdings = []; }
   try { tradeHistory = loadHistory(); }   catch(e) { console.warn('[initApp] loadHistory:', e); tradeHistory = []; }
   // Load play skins AFTER initStore so window._store is populated
   try {
     const storedSkins = loadSkins();
-    // Fresh installs start with NO play skins (DEFAULT_SKINS is the developer's
-    // personal set). Existing users keep theirs / get the default if unset.
-    if (isFreshInstall()) {
-      skins = storedSkins || [];
-      if (!storedSkins) saveSkins(skins);
-    } else {
-      skins = storedSkins || DEFAULT_SKINS;
-      if (!storedSkins) saveSkins(skins);
-    }
+    skins = storedSkins || [];
+    if (!storedSkins) saveSkins(skins);
     // One-time fix: patch Number K market hash and type if stored with old bare name
     let skinsPatched = false;
     skins.forEach(s => {
@@ -9394,8 +9171,8 @@ function initApp() {
       }
     });
     if (skinsPatched) saveSkins(skins);
-  } catch(e) { console.warn('[initApp] loadSkins:', e); skins = isFreshInstall() ? [] : DEFAULT_SKINS; }
-  try { seedNewItems(); }                 catch(e) { console.warn('[initApp] seedNewItems:', e); }
+  } catch(e) { console.warn('[initApp] loadSkins:', e); skins = []; }
+  try { migrateStoredData(); }            catch(e) { console.warn('[initApp] migrateStoredData:', e); }
   try { populateCcySelects(); }           catch(e) { console.warn('[initApp] populateCcySelects:', e); }
   // Display currency: async — re-renders money-bearing views once the rate lands (GBP = instant)
   try { initDisplayCurrency().then(() => { if (_displayCcy !== 'GBP') { try { renderHoldings(); updateStats(); renderSkins(); } catch(e){} } }); } catch(e) { console.warn('[initApp] initDisplayCurrency:', e); }

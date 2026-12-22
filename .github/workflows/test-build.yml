@@ -1,0 +1,35 @@
+name: Test build
+
+# Pushing to the test-build branch runs the tests and builds an installer for
+# Rudi to try. It publishes nothing: no release, no tag, no auto-update.
+on:
+  push:
+    branches: [test-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Tests
+        shell: bash
+        run: |
+          for f in src/*.js; do node -c "$f"; done
+          node test-tax-engine.js
+          node test-schema-mapping.js
+          node test-su-merge-plan.js
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-installer
+          path: dist/*.exe
+          retention-days: 14
+          if-no-files-found: error
