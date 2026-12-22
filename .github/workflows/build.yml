@@ -1,22 +1,81 @@
-name: Build and Release
+name: Test and Release
 
+# Every push to main runs the tests. If package.json holds a version that has
+# not been released yet, the same run then builds, checks and publishes it.
+# The version bump IS the release trigger: never create or push tags by hand.
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
 
 permissions:
-  contents: write
+  contents: read
+
+# One release at a time; a second push waits instead of killing a build.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  build:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax check
+        run: for f in src/*.js; do node -c "$f"; done
+
+      - name: Tax engine tests
+        run: node test-tax-engine.js
+
+      - name: Schema mapping tests
+        run: node test-schema-mapping.js
+
+      - name: Storage unit merge tests
+        run: node test-su-merge-plan.js
+
+      - name: Decide whether this version needs releasing
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $VERSION"; exit 1; }
+          LATEST="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          LATEST="${LATEST#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$VERSION" = "$LATEST" ]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "v$VERSION is already live. Nothing to release." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$(printf '%s\n%s\n' "$VERSION" "$LATEST" | sort -V | tail -1)" = "$VERSION" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "Releasing v$VERSION (live version is v$LATEST)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::package.json is v$VERSION but v$LATEST is already live. Installed apps never update backwards."
+            exit 1
+          fi
+
+  release:
+    needs: test
+    if: needs.test.outputs.release == 'true'
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     # Surface the signing secret into job-level env so it can be used in step
     # `if:` conditions. (The `secrets` context is NOT available in `if:`, but
     # `env` is — so we copy it here once.)
     env:
       HAS_CSC: ${{ secrets.CSC_LINK != '' }}
+      TAG: v${{ needs.test.outputs.version }}
 
     steps:
       - name: Checkout code
@@ -31,26 +90,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # ── Create the GitHub release BEFORE electron-builder runs ────────────
-      # electron-builder 26 publishes each artifact (.exe, .blockmap, latest.yml)
-      # through its own publisher instance. With releaseType "release", every
-      # instance lists releases and creates one if none exist for the tag — they
-      # race, and v3.11.0 ended up split across two releases (blockmap on one,
-      # .exe + latest.yml on the other), which breaks the auto-updater. If the
-      # release already exists (published < 2h ago), every instance finds it
-      # and simply uploads into it. So we create it here, idempotently.
-      - name: Create GitHub release (idempotent)
+      # ── Create a DRAFT release before electron-builder runs ───────────────
+      # electron-builder 26 uploads each artifact through its own publisher
+      # instance. If no release exists they race and each creates one (this split
+      # v3.11.0 in two and broke the auto-updater). They all reuse an existing
+      # draft, so we make exactly one here. A draft is invisible to users and to
+      # the auto-updater, so a failed build can never break updates.
+      # Any draft left by an earlier failed run is cleared first.
+      - name: Create draft release
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists — reusing"
-          else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "${TAG#v}" --notes "$(git log -1 --pretty=%s)"
-          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" > drafts.txt
+          while read -r id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done < drafts.txt
+          rm drafts.txt
+          git log -1 --pretty=%B > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
+            --target "$GITHUB_SHA" --title "${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
 
       # ── Code signing ──────────────────────────────────────────────────────
       # electron-builder signs the Windows installer when CSC_LINK +
@@ -69,7 +129,7 @@ jobs:
       - name: Build and publish (signed)
         if: env.HAS_CSC == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: npm run release
@@ -77,5 +137,35 @@ jobs:
       - name: Build and publish (unsigned)
         if: env.HAS_CSC != 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: npm run release
+
+      # ── Publish only once the release is complete ─────────────────────────
+      # Needs the installer, its blockmap and latest.yml, with latest.yml naming
+      # this version and the exact size of the uploaded installer. Publishing the
+      # draft is what creates the git tag.
+      - name: Check files and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets > "$RUNNER_TEMP/release.json"
+          node - "$RUNNER_TEMP/release.json" dist/latest.yml "${TAG#v}" <<'JS'
+          const fs = require('fs');
+          const [, , relPath, ymlPath, version] = process.argv;
+          const rel = JSON.parse(fs.readFileSync(relPath, 'utf8'));
+          const yml = fs.readFileSync(ymlPath, 'utf8');
+          const pick = (re) => (yml.match(re) || [])[1];
+          const exe = pick(/^path: (.+?)\r?$/m);
+          const size = Number(pick(/^\s+size: (\d+)/m));
+          const assets = Object.fromEntries(rel.assets.map((a) => [a.name, a.size]));
+          const problems = [];
+          if (!rel.isDraft) problems.push('release is not a draft');
+          if (pick(/^version: (.+?)\r?$/m) !== version) problems.push('latest.yml has the wrong version');
+          if (!exe || !size || assets[exe] !== size) problems.push('installer missing or wrong size: ' + exe);
+          for (const f of [exe + '.blockmap', 'latest.yml']) if (!assets[f]) problems.push('missing ' + f);
+          console.log(assets);
+          if (problems.length) { console.error('NOT PUBLISHED: ' + problems.join('; ')); process.exit(1); }
+          JS
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          echo "Published $TAG" >> "$GITHUB_STEP_SUMMARY"

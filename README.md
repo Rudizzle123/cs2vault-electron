@@ -241,36 +241,18 @@ npm run release    # Build + publish to GitHub Releases
 
 ## Release Workflow
 
-```bash
-git add . && git commit -m "v2.x.x - Description" && git tag v2.x.x && git push origin main --tags
-```
+1. Rudi and Claude agree the change in chat
+2. Claude makes it, runs the checks and shows a summary
+3. Rudi says **"ship it"**
+4. Claude bumps the version in `package.json` + `package-lock.json`, updates `STATE.md`, and pushes to `main`
+5. GitHub Actions runs every test, builds the installer into a hidden draft release, checks the files, then publishes it and creates the tag
+6. Claude confirms the release is live; installed apps update themselves on next launch
 
-1. GitHub Actions builds the .exe installer (~2 minutes)
-2. Go to GitHub Releases, edit the draft, publish as latest
-3. Installed apps auto-detect the update on next launch and install silently
-
----
-
-## File Delivery Process (receiving updates from Claude)
-
-**Step 1 — Download** `cs2vault-update.zip` into:
-`C:\Users\44748\OneDrive\Documents\CS2 Vault\cs2vault-electron\`
-
-**Step 2 — Extract**
-```bash
-unzip -o ~/OneDrive/Documents/"CS2 Vault"/cs2vault-update.zip -d ~/OneDrive/Documents/"CS2 Vault"/cs2vault-electron/
-```
-
-**Step 3 — Commit, tag, push**
-
-Claude provides the exact command at the end of every delivery:
-```bash
-git add . && git commit -m "v2.x.x - Description" && git tag v2.x.x && git push origin main --tags
-```
-
-**⚠️ Tag conflict:** Tell Claude — the next patch version will be repackaged.
-
-**⚠️ Never extract via Windows File Explorer** — use `unzip -o` in Git Bash only.
+- **The version number is the trigger.** Pushes that don't change it (docs, website) run the tests and release nothing
+- **Never create or push tags by hand**
+- **A failed test or build publishes nothing.** Fix it and push again with the same version
+- **To undo a bad release**, ship the old code under a higher version number. Installed apps never update backwards
+- **Changes to Steam login, saved data or the updater** need a test build on Rudi's PC before release
 
 ---
 

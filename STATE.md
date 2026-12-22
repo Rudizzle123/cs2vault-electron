@@ -1,10 +1,19 @@
 # CS2 Vault — Project State
 
-Last updated: 27 September 2026 (v3.12.0: Steam Market sales count as UK CGT disposals by default; bridge-skin tagging; tax-year planner strip) | Current version: v3.12.0
+Last updated: 22 December 2026 (v3.12.1: automated release pipeline) | Current version: v3.12.1
 
 ---
 
 ## What's Been Built (Complete)
+
+### v3.12.1 — Automated release pipeline ✅
+CI-only release, **zero src changes**. Replaces the zip → unzip → commit → tag → push routine.
+
+- **New flow (Rudi's decision, 22 Dec 2026):** agree the change in chat → Claude builds and checks it → Rudi says "ship it" → Claude pushes to `main` → CI does the rest. Changes to Steam login, saved data or the updater get a test build on Rudi's PC first
+- **Trigger:** push to `main` with an unreleased version in `package.json`. No manual tags; publishing creates the tag. Same version = tests only. Lower version than the live one = fails
+- **Test gate:** syntax check + all three harnesses must pass before the build starts (previously CI ran no tests)
+- **Draft first, publish last:** the release stays a draft until the installer, blockmap and `latest.yml` are uploaded and match. Previously it went public before the build, so a failed build would have left the auto-updater pointing at a release with no files
+- `package-lock.json` version synced (was stuck on 3.10.0)
 
 ### v3.12.0 — Steam sales count for UK CGT + bridge skins + tax-year planner ✅
 **Tax-position change (Rudi's decision, 27 Sep 2026):** the UK profile now counts Steam Market (wallet) sales as CGT disposals **by default** — the stricter, safer reading (asset-for-asset exchange = disposal, CG12700 / CRYPTO22100). The legacy "only real-money cashouts count" position is one untick away in Settings.
@@ -790,25 +799,5 @@ Agents stored with full Steam name e.g. `Number K | The Professionals`. CSFloat 
 
 ---
 
-## File Delivery Process
-When receiving updated files from Claude:
-
-**Step 1 — Download the zip**
-- Claude always delivers `cs2vault-update.zip`
-- Save it into: `C:\Users\44748\OneDrive\Documents\CS2 Vault\cs2vault-electron\`
-
-**Step 2 — Extract**
-```bash
-unzip -o ~/OneDrive/Documents/"CS2 Vault"/cs2vault-update.zip -d ~/OneDrive/Documents/"CS2 Vault"/cs2vault-electron/
-```
-
-**Step 3 — Commit, tag, push**
-
-Claude provides the exact command at the end of every delivery — just copy and run it:
-```bash
-git add . && git commit -m "v2.x.x - Description" && git tag v2.x.x && git push origin main --tags
-```
-
-**⚠️ Tag conflict:** If the tag already exists, tell Claude — the next patch version will be repackaged with the corrected version number.
-
-**⚠️ Never extract via Windows File Explorer** — it doesn't overwrite files in subdirectories. Always use `unzip -o` in Git Bash.
+## Release Process
+Claude pushes to `main` after Rudi says "ship it"; CI tests, builds, publishes and tags. No zips, no manual tags. Full steps: README.md → Release Workflow.
