@@ -341,6 +341,18 @@ function loadPriceLog() {
   catch { return []; }
 }
 
+// Entries for one item. Read-only: the parsed log is kept until the saved text changes.
+let _priceIdxRaw, _priceIdx;
+function priceEntries(itemId) {
+  const raw = window._store[PRICE_LOG_KEY];
+  if (!_priceIdx || raw !== _priceIdxRaw) {
+    _priceIdxRaw = raw;
+    _priceIdx = new Map();
+    loadPriceLog().forEach(e => { const l = _priceIdx.get(e.id); if (l) l.push(e); else _priceIdx.set(e.id, [e]); });
+  }
+  return _priceIdx.get(itemId) || [];
+}
+
 function savePriceLog(log) {
   window._storeSet(PRICE_LOG_KEY, JSON.stringify(log));
 }
@@ -579,8 +591,11 @@ function getSteamHistoricalPrice(marketHash, daysAgo) {
 }
 
 // Get full Steam history for chart display
+let _steamHistRaw, _steamHist;   // same idea as priceEntries()
 function getSteamHistoryForChart(marketHash, days) {
-  const stored = loadSteamHistory();
+  const raw = window._store[STEAM_HISTORY_KEY];
+  if (!_steamHist || raw !== _steamHistRaw) { _steamHistRaw = raw; _steamHist = loadSteamHistory(); }
+  const stored = _steamHist;
   const itemData = stored[marketHash]?.data;
   if (!itemData) return [];
   const cutoff = days ? Date.now() - (days * 24 * 60 * 60 * 1000) : 0;
@@ -588,7 +603,6 @@ function getSteamHistoryForChart(marketHash, days) {
 }
 
 function getPriceHistory(itemId, days) {
-  const log = loadPriceLog();
   const cutoff = days ? Date.now() - (days * 24 * 60 * 60 * 1000) : 0;
   const item = holdings.find(h => h.id === itemId) || (skins ? skins.find(s => s.id === itemId) : null);
   // Same platform routing as getBestPrice: Steam drives cases/stickers/TUF/agents,
@@ -597,7 +611,7 @@ function getPriceHistory(itemId, days) {
 
   // Local refresh log — re-derive "best" per entry from the correct platform so
   // trends match P&L pricing (old entries stored min(cf, stm), which could mix platforms)
-  const localData = log.filter(e => e.id === itemId && e.ts > cutoff).sort((a, b) => a.ts - b.ts).map(e => {
+  const localData = priceEntries(itemId).filter(e => e.ts > cutoff).sort((a, b) => a.ts - b.ts).map(e => {
     let best = e.best;
     if (steamPriced && e.stm != null && e.stm > 0) best = e.stm;
     else if (!steamPriced && e.cf != null && e.cf > 0) best = e.cf;
@@ -629,19 +643,19 @@ function buildSparkline(itemId) {
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const range = max - min || 1;
-  const w = 80, h = 20;
+  const w = 72, h = 24;
   const step = w / (prices.length - 1);
-  const points = prices.map((p, i) => `${(i * step).toFixed(1)},${(h - ((p - min) / range) * h).toFixed(1)}`).join(' ');
+  const points = prices.map((p, i) => `${(i * step).toFixed(1)},${(h - 2 - ((p - min) / range) * (h - 4)).toFixed(1)}`).join(' ');
   const last = prices[prices.length - 1];
   const first = prices[0];
   const color = last >= first ? 'var(--green)' : 'var(--red)';
   const pctChange = ((last - first) / first * 100);
-  const tooltip = `${prices.length} data points over 30d | ${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(1)}%`;
-  return `<div class="sparkline-wrap" onclick="openPriceHistoryModal('${itemId}')" title="${tooltip}">
+  const tooltip = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(1)}% over 30 days. Click for the chart.`;
+  return `<button class="sparkline-wrap" onclick="openPriceHistoryModal('${itemId}')" title="${tooltip}" aria-label="Price chart. ${tooltip}">
     <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="display:block;">
       <polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-  </div>`;
+  </button>`;
 }
 
 // ========================
@@ -1479,7 +1493,7 @@ function checkApiStatus() {
   const key = getApiKey();
   if (!key) {
     document.getElementById('apiStatus').className = 'status-dot offline';
-    document.getElementById('apiStatusText').textContent = 'No API key';
+    document.getElementById('apiStatusText').textContent = 'Add your CSFloat key';
     return;
   }
   window.cs2vault.fetch('https://csfloat.com/api/v1/me', { 'Authorization': key })
@@ -1656,13 +1670,13 @@ function fmtMoney(v, dp) {
   const conv = Number(v) * _displayRate;
   if (_displayCcy === 'JPY') dp = 0;
   const sym = curSymOf(_displayCcy);
-  return (conv < 0 ? '-' : '') + sym + Math.abs(conv).toFixed(dp);
+  return (conv < 0 ? '-' : '') + sym + Math.abs(conv).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 // GBP-locked formatter for tax/accounting surfaces (CGT, trade history, exports)
 function fmtGBP(v, dp) {
   if (v == null || isNaN(v)) return '—';
   if (dp == null) dp = 2;
-  return (v < 0 ? '-' : '') + '£' + Math.abs(Number(v)).toFixed(dp);
+  return (v < 0 ? '-' : '') + '£' + Math.abs(Number(v)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 // Localised variant (thousands separators) for chart axes/tooltips
 function fmtMoneyLoc(v, dp) {
@@ -2017,9 +2031,7 @@ function updateRefreshScopeLabel() {
   const scoped = getScopedHoldings();
   const total = holdings.length;
   if (scoped.length === total) { el.textContent = ''; return; }
-  const filterEl = document.getElementById('filterType');
-  const label = filterEl.options[filterEl.selectedIndex].text.replace('↳ ','');
-  el.textContent = `Refreshes ${scoped.length} of ${total} items (${label})`;
+  el.textContent = `With this type picked, Refresh prices updates ${scoped.length} of ${total} items`;
 }
 
 // ========================
@@ -2399,6 +2411,8 @@ function renderHoldings() {
   });
   if (_rowMenuId && !filtered.some(h => h.id === _rowMenuId)) closeRowMenu();   // stay open while prices refresh
   empty.style.display = filtered.length ? 'none' : 'block';
+  document.getElementById('holdingsTable').style.display = filtered.length ? '' : 'none';
+  renderFound(filtered, !!(q || typeFilter || statusFilter));
   const listings = loadListings();
   tbody.innerHTML = filtered.map(item => {
     const listed = sellListings.listedQty(listings, item.id);
@@ -2412,8 +2426,10 @@ function renderHoldings() {
     const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : null;
     const isOld = p.fetchedAt && Date.now() - p.fetchedAt > 86400000;
     const refreshedHtml = ago ? `<span class="${isOld ? 'old-price' : ''}" title="${new Date(p.fetchedAt).toLocaleString()}">${ago}</span>` : 'Never';
-    const subHtml = !item.marketHash ? '<small class="warn">No market name, so no prices</small>'
-      : item.notes ? '<small>' + escHtml(item.notes.slice(0, 50)) + '</small>' : '';
+    // Wear goes on the second line, so long skin names stay on one
+    const [, shortName, wear] = item.name.match(/^(.*?)(?: \((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred)\))?$/s);
+    const sub = [wear, item.marketHash && item.notes ? escHtml(item.notes.slice(0, 50)) : ''].filter(Boolean).join(' · ');
+    const subHtml = (sub ? '<small>' + sub + '</small>' : '') + (item.marketHash ? '' : '<small class="warn">No market name, so no prices</small>');
     // Target price logic
     const target = item.targetPrice || null;
     let targetHtml = '';
@@ -2423,25 +2439,23 @@ function renderHoldings() {
       const hit = currentP >= target;
       const progress = Math.min(100, Math.max(0, (currentP / target) * 100));
       if (hit) {
-        targetHtml = `<div class="target-hit" title="Target ${fmtMoney(target, 2)} REACHED!">Target ${fmtMoney(target, 2)} reached</div>`;
+        targetHtml = `<div class="target-hit" title="The price is at or above your target">Target ${fmtMoneyLoc(target, 2)} reached</div>`;
       } else {
         targetHtml = `<div class="target-progress" title="Target: ${fmtMoney(target, 2)}">
-          <span style="font-size:13px;color:var(--text2);">Target ${fmtMoney(target, 2)} <span style="color:var(--orange)">${pct.toFixed(1)}%</span></span>
-          <div style="height:3px;background:var(--border);border-radius:2px;margin-top:2px;">
-            <div style="width:${progress}%;height:100%;background:var(--orange);border-radius:2px;transition:width 0.3s;"></div>
-          </div>
+          <span>Target ${fmtMoneyLoc(target, 2)}</span><i><b style="width:${progress}%"></b></i><span>${Math.abs(pct).toFixed(0)}% to go</span>
         </div>`;
       }
     }
 
-    return `<tr data-id="${item.id}" ${target && best && best >= target ? 'style="border-left:3px solid var(--green);"' : ''}>
+    return `<tr data-id="${item.id}" ${target && best && best >= target ? 'class="on-target"' : ''}>
       <td class="bulk-col" style="text-align:center;"><input type="checkbox" class="bulk-cb" ${_bulkSel.has(item.id) ? 'checked' : ''} onclick="bulkToggleOne('${item.id}', this.checked)"></td>
-      <td><div class="item-name">${escHtml(item.name)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Selling tab">' + listed + ' selling</span>' : ''}${subHtml}${targetHtml}${buildSparkline(item.id)}</div></td>
+      <td><div class="item-name">${escHtml(shortName)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Selling tab">' + listed + ' selling</span>' : ''}${subHtml}${targetHtml}</div></td>
       <td><span class="type-badge ${typeBadge[item.type] || 'badge-skin'}">${typeLabels[item.type] || 'Other'}</span></td>
       <td class="mono r">${item.qty.toLocaleString()}</td>
       <td class="mono r">${fmtMoneyLoc(Number(item.buyPrice), 2)}</td>
       <td class="mono r">${fmtMoneyLoc(item.buyPrice * item.qty, 2)}</td>
       ${renderPriceColumns(item, p, ago)}
+      <td class="trend-col">${buildSparkline(item.id)}</td>
       <td class="r">${pnlHtml}</td>
       <td class="soft">${fmtDay(item.buyDate)}</td>
       <td class="soft">${refreshedHtml}</td>
@@ -2453,6 +2467,31 @@ function renderHoldings() {
       </div></td>
     </tr>`;
   }).join('');
+}
+
+// Line above the table while a search or filter is on, and the message when nothing shows
+function renderFound(list, filtering) {
+  const el = id => document.getElementById(id);
+  const found = el('holdingsFound');
+  found.style.display = filtering && list.length ? '' : 'none';
+  if (filtering && list.length) {
+    const pv = calcPortfolioValue(list), m = pv.market;
+    found.innerHTML = '<span><b>' + list.length + '</b> of ' + holdings.length + '</span><span>Paid <b>' + fmtMoneyLoc(pv.invested, 2) + '</b></span><span>Worth <b>' + fmtMoneyLoc(m.value, 2) + '</b></span>' +
+      '<span class="' + (m.pnl >= 0 ? 'positive' : 'negative') + '">' + (m.pnl >= 0 ? '+' : '') + fmtMoneyLoc(m.pnl, 2) + ' (' + (m.pnlPct >= 0 ? '+' : '') + m.pnlPct.toFixed(1) + '%)</span>' +
+      (m.unpriced ? '<span>' + m.unpriced + ' with no price left out of the profit</span>' : '') +
+      '<button class="link" onclick="clearHoldingFilters()">Clear filters</button>';
+  }
+  const none = !holdings.length;
+  el('holdingsEmptyTitle').textContent = none ? 'No items yet' : 'No matches';
+  el('holdingsEmptyText').textContent = none ? 'Add your first item, or import from Steam under More' : 'Nothing you hold fits that search and those filters';
+  el('holdingsEmptyBtn').textContent = none ? 'Add item' : 'Clear filters';
+  el('holdingsEmptyBtn').onclick = none ? openAddModal : clearHoldingFilters;
+}
+function clearHoldingFilters() {
+  ['searchInput', 'filterType', 'filterStatus'].forEach(id => { document.getElementById(id).value = ''; });
+  filterTable('');
+  updateRefreshScopeLabel();
+  renderAllocBar();
 }
 
 // Row menu on the Holdings table. One shared element, placed next to the button
@@ -2550,13 +2589,12 @@ function updateStats() {
   const tone = v => v >= 0 ? 'positive' : 'negative';
   const unpriced = n => n ? ' · ' + n + ' unpriced' : '';
   el('stat-invested').textContent = fmtMoneyLoc(pv.invested, 2);
-  el('stat-items').textContent = pv.items.toLocaleString() + ' item' + (pv.items !== 1 ? 's' : '');
+  el('stat-items').textContent = pv.items.toLocaleString() + ' item' + (pv.items !== 1 ? 's' : '') + unpriced(pv.market.unpriced);
   el('stat-value').textContent = fmtMoneyLoc(pv.market.value, 2);
-  el('stat-value-sub').textContent = 'before fees' + unpriced(pv.market.unpriced);
   el('stat-value-pnl').textContent = signed(pv.market.pnl) + ' (' + signedPct(pv.market.pnlPct) + ')';
   el('stat-value-pnl').className = 'stat-sub ' + tone(pv.market.pnl);
   el('stat-cash').textContent = fmtMoneyLoc(pv.cash.value, 2);
-  el('stat-cash-sub').textContent = 'after 2% fee' + unpriced(pv.cash.unpriced);
+  el('stat-cash-sub').textContent = 'after 2% fee' + (pv.cash.unpriced !== pv.market.unpriced ? unpriced(pv.cash.unpriced) : '');
   el('stat-pnl').textContent = signed(pv.cash.pnl);
   el('stat-pnl').className = 'stat-value ' + tone(pv.cash.pnl);
   el('stat-pnl-card').className = 'stat-card ' + (pv.cash.pnl >= 0 ? 'green' : 'red');
@@ -2568,6 +2606,7 @@ function updateStats() {
   el('stat-fees').textContent = fmtMoneyLoc(fees, 2);
   renderAllocBar();
   renderAnalytics();
+  syncNavCount();
 }
 
 // ---- Holdings allocation strip (v2.5.0) ----
@@ -3589,9 +3628,9 @@ async function calculateCGTWithTaxCurrency() {
 function fmtTaxCcy(v, ccy, dp) {
   if (v == null || isNaN(v)) return '—';
   if (dp == null) dp = 2;
-  if (ccy === 'GBP') return fmtGBP(v, dp);
+  if (ccy === 'GBP') return fmtGBPLoc(v, dp);
   const sym = curSymOf(ccy);
-  return (v < 0 ? '-' : '') + sym + Math.abs(Number(v)).toFixed(dp);
+  return (v < 0 ? '-' : '') + sym + Math.abs(Number(v)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 
 async function renderCGTSummary() {
@@ -3740,7 +3779,7 @@ async function renderCGTSummary() {
       </div>
     </div>
     <div class="cgt-foot">
-      Estimate only, not tax advice. Cost basis: ${costBasisMethodLabel(cgt.method)}${cgt.method === 'pooling' && isUK ? ', with same-day and 30-day rules' : ''}${!isUK ? '. Figures in ' + ccy + ' at the exchange rate on each trade date' : ''}.
+      Cost basis: ${costBasisMethodLabel(cgt.method)}${cgt.method === 'pooling' && isUK ? ', with same-day and 30-day rules' : ''}${!isUK ? '. Figures in ' + ccy + ' at the exchange rate on each trade date' : ''}.
       ${usBreakdown ? '<div>' + _usBucketChips(cgt, f) + '</div>' : ''}
       ${exemptCount > 0 ? `<div style="color:var(--green);">${exemptCount} disposal${exemptCount !== 1 ? 's' : ''} exempt (held over 1 year)</div>` : ''}
       ${flagged > 0 ? `<div style="color:var(--accent);">${flagged} disposal${flagged !== 1 ? 's' : ''} with no purchase date (treated conservatively)</div>` : ''}
@@ -4214,9 +4253,10 @@ function renderHistoryTable() {
   const c = document.getElementById('historyList');
   const bar = document.getElementById('histFilters');
   if (!c) return;
+  ['histBar', 'histHead'].forEach(id => { document.getElementById(id).style.display = tradeHistory.length ? '' : 'none'; });
   if (!tradeHistory.length) {
     if (bar) bar.style.display = 'none';
-    c.innerHTML = '<div class="empty-state"><div class="empty-icon">◈</div><h3>No Trades Yet</h3></div>';
+    c.innerHTML = '<div class="empty-state"><h3>No sales yet</h3><p>When you sell something in Holdings, it shows up here</p></div>';
     return;
   }
   if (bar) bar.style.display = '';
@@ -4263,7 +4303,7 @@ function renderHistoryTable() {
     '</tr></thead><tbody>';
 
   if (!rows.length) {
-    html += '<tr><td colspan="12"><div class="empty-state" style="padding:40px 20px;"><div class="empty-icon">◈</div><h3>No trades match these filters</h3></div></td></tr>';
+    html += '<tr><td colspan="12"><div class="empty-state" style="padding:40px 20px;"><h3>No matches</h3><p>No sales fit that search and those filters</p></div></td></tr>';
   }
   let tCost = 0, tGross = 0, tFee = 0, tReal = 0, tNet = 0;
   rows.forEach(r => {
@@ -4330,7 +4370,7 @@ function fmtPct(v) {
 
 function clearHistFilters() {
   histFilter = { q: '', plat: 'all', tax: 'all', year: 'all' };
-  const inp = document.querySelector('#tab-history .search-box input');
+  const inp = document.getElementById('histSearch');
   if (inp) inp.value = '';
   renderHistoryTable();
 }
@@ -4434,6 +4474,7 @@ function renderAnalytics() {
     `<tr><td>${m === 'Unknown' ? 'No date' : fmtDay(m + '-01').slice(2)}</td><td class="r">${d.trades}</td>
       <td class="r"><span class="gain ${d.profit >= 0 ? 'positive' : 'negative'}">${d.profit >= 0 ? '+' : ''}${fmtMoneyLoc(d.profit, 2)}</span></td></tr>`
   ).join('') || '<tr><td colspan="3" class="soft">No sales yet</td></tr>';
+  foldRows('analyticsMontly', 'months');
   renderTrending();
   renderAllocationChart();
 }
@@ -5131,7 +5172,8 @@ async function confirmSell() {
 const LISTINGS_KEY = 'cs2vault_sell_listings';
 const PLATFORM_NAMES = { csfloat: 'CSFloat', steam: 'Steam', custom: 'Custom' };
 function loadListings() { try { return JSON.parse(window._store[LISTINGS_KEY]) || []; } catch { return []; } }
-function saveListings(d) { window._storeSet(LISTINGS_KEY, JSON.stringify(d)); }
+function saveListings(d) { window._storeSet(LISTINGS_KEY, JSON.stringify(d)); syncNavCount(); }
+function syncNavCount() { document.getElementById('navSelling').textContent = loadListings().length || ''; }
 
 function renderListings() {
   const body = document.getElementById('listingsBody');
@@ -6236,6 +6278,7 @@ function renderPortfolio() {
       <td><div class="action-btns">${delBtn}</div></td>
     </tr>`;
   }).join('');
+  foldRows('snapshotTable', 'snapshots');
 }
 
 // ========================
@@ -8248,7 +8291,13 @@ function renderHealthReport() {
     </div>` : '';
 }
 
+const TABS = ['holdings', 'selling', 'history', 'analytics', 'skins', 'watchlist', 'intelligence', 'settings'];
+const _tabScroll = {};
+function goTab(tab) { switchTab(tab, document.querySelector('.nav-tab[data-tab="' + tab + '"]')); }
 function switchTab(tab, el) {
+  const from = document.body.dataset.tab;
+  if (from) _tabScroll[from] = window.scrollY;   // each tab keeps its place
+  document.body.dataset.tab = tab;
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   // Activate the panel BEFORE rendering — a render error must never leave the
@@ -8272,6 +8321,7 @@ function switchTab(tab, el) {
   if (tab === 'settings') safe('settings', () => { if (typeof window.cs2vault !== 'undefined') updateSettingsInfo(); else populateSettingsFallback(); });
   if (tab === 'watchlist') { safe('watchlist', renderWatchlist); safe('alerts', renderAlerts); }
   if (tab === 'history') { safe('stats', updateStats); safe('history', renderHistory); }
+  window.scrollTo(0, from === tab ? 0 : _tabScroll[tab] || 0);   // clicking the open tab goes to the top
 }
 function filterTable(q) { currentFilter = q; renderHoldings(); }
 function sortTable(key) { if (sortKey===key) sortDir*=-1; else{sortKey=key;sortDir=1;} renderHoldings(); }
@@ -9352,7 +9402,22 @@ function confirmDialog(opts) {
 }
 function openModal(id){document.getElementById(id).classList.add('open');}
 function closeModal(id){document.getElementById(id).classList.remove('open');}
-function toast(msg,type='info'){const c=document.getElementById('toastContainer');const t=document.createElement('div');t.className=`toast ${type}`;t.innerHTML=`<span>${{success:'✓',error:'✕',info:'ℹ'}[type]}</span><span>${msg}</span>`;c.appendChild(t);setTimeout(()=>t.remove(),4000);}
+// Bottom right, click to dismiss. Errors stay longer, and the timer waits while the mouse is over it.
+function toast(msg, type = 'info') {
+  const c = document.getElementById('toastContainer');
+  const t = document.createElement('button');
+  t.className = `toast ${type}`;
+  t.title = 'Dismiss';
+  t.innerHTML = `<span>${{ success: '✓', error: '✕', info: 'ℹ' }[type]}</span><span>${msg}</span>`;
+  let timer;
+  const wait = () => { timer = setTimeout(() => t.remove(), type === 'error' ? 9000 : 4500); };
+  t.onmouseenter = () => clearTimeout(timer);
+  t.onmouseleave = wait;
+  t.onclick = () => t.remove();
+  c.appendChild(t);
+  while (c.children.length > 4) c.firstChild.remove();
+  wait();
+}
 
 // Global error surfacing (v2.7.1) — uncaught errors used to die silently in the
 // console; now they toast on screen (throttled so an error loop can't spam)
@@ -9378,7 +9443,108 @@ function timeAgo(ts){const d=(Date.now()-ts)/60000;if(d<1)return 'just now';if(d
 
 // Modals stay open on backdrop click — close only via the ✕, Cancel, or Save buttons.
 // (Price-history chart modal is exempt: backdrop click still dismisses it.)
-document.querySelectorAll('.modal-overlay').forEach(o=>o.addEventListener('click',e=>{if(e.target===o&&o.id==='priceHistoryModal')o.classList.remove('open');}));
+
+// ========================
+// WINDOWS + KEYBOARD
+// ========================
+// Every window: puts the cursor in the first box when it opens, notices typing, and
+// gives the focus back when it closes. Esc closes it, and asks first if you had typed.
+const READ_ONLY_WINDOWS = ['priceHistoryModal', 'cashOutModal', 'bulkSellModal', 'activityLogModal', 'keysModal'];
+const FIRST_BOX = { sellModal: '#sellPrice', listModal: '#listPrice' };
+let _typedIn = new Set();
+let _lastOutside = null;   // what had the focus before a window opened
+document.addEventListener('focusin', e => { if (!e.target.closest('.modal-overlay')) _lastOutside = e.target; });
+// Some windows sit after the scripts in index.html, so wait for the whole page
+document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.modal-overlay').forEach(o => {
+  if (o.id === 'confirmModal') return;
+  if (o.id === 'priceHistoryModal') o.addEventListener('click', e => { if (e.target === o) closePriceHistoryModal(); });
+  let open = false;
+  o.addEventListener('input', () => _typedIn.add(o.id));
+  new MutationObserver(() => {
+    const now = o.classList.contains('open');
+    if (now === open) return;
+    open = now;
+    _typedIn.delete(o.id);
+    if (!now) { if (_lastOutside && document.contains(_lastOutside) && !topWindow()) _lastOutside.focus({ preventScroll: true }); return; }
+    if (o.contains(document.activeElement)) return;   // the window picked its own box
+    const shown = [...o.querySelectorAll(FIRST_BOX[o.id] || '.modal-body input:not([type=hidden]):not([type=checkbox]), .modal-body select, .modal-body textarea')].find(x => x.offsetParent && !x.disabled);
+    const el = shown || o.querySelector('.modal-close');
+    if (el) el.focus();
+  }).observe(o, { attributes: true, attributeFilter: ['class'] });
+}));
+function topWindow() {
+  const all = [...document.querySelectorAll('.modal-overlay.open')];
+  return all.length ? all[all.length - 1] : null;
+}
+async function escapeWindow(o) {
+  const x = o.querySelector('.modal-close');
+  if (!x) return;                                  // first-run setup has no close button
+  if (_typedIn.has(o.id) && !READ_ONLY_WINDOWS.includes(o.id) &&
+      !await confirmDialog({ title: 'Close without saving?', message: 'What you typed here will be lost.', ok: 'Close it', danger: true })) return;
+  x.click();
+}
+function focusSearch() {
+  if (!['history', 'holdings'].includes(document.body.dataset.tab)) goTab('holdings');
+  const el = document.getElementById(document.body.dataset.tab === 'history' ? 'histSearch' : 'searchInput');
+  el.focus();
+  el.select();
+}
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || document.getElementById('confirmModal').classList.contains('open')) return;
+  const win = topWindow(), el = e.target, ctrl = e.ctrlKey || e.metaKey;
+  if (win) {
+    if (e.key === 'Escape') { if (!document.querySelector('.steam-ac-dd.open')) { e.preventDefault(); escapeWindow(win); } }
+    else if (e.key === 'Enter' && ctrl) { const b = win.querySelector('.modal-footer .btn-primary'); if (b && !b.disabled && b.offsetParent) { e.preventDefault(); b.click(); } }
+    else if (e.key === 'Tab') {
+      const f = [...win.querySelectorAll('button,input,select,textarea,summary,a[href]')].filter(x => x.offsetParent && !x.disabled);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && el === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && el === last) { e.preventDefault(); first.focus(); }
+    }
+    return;
+  }
+  if (ctrl && e.key.toLowerCase() === 'f') { e.preventDefault(); focusSearch(); return; }
+  if (e.key === 'Escape' && el.type === 'search') { if (el.value) { el.value = ''; el.dispatchEvent(new Event('input')); } else el.blur(); e.preventDefault(); return; }
+  if (ctrl || e.altKey || el.closest('input,select,textarea')) return;
+  const add = { skins: openAddSkinModal, watchlist: openAddWatchModal }[document.body.dataset.tab] || openAddModal;
+  const key = e.key.toLowerCase();
+  if (key >= '1' && key <= '8' && key.length === 1) goTab(TABS[key - 1]);
+  else if (key === '/') focusSearch();
+  else if (key === 'n') add();
+  else if (key === 'r' && !e.repeat) refreshAllPrices();
+  else if (key === '?') openModal('keysModal');
+  else return;
+  e.preventDefault();
+});
+
+// Analytics: jump to a section, and keep long tables short until asked
+function jumpTo(btn) { document.getElementById(btn.dataset.to).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+window.addEventListener('scroll', () => {
+  if (document.body.dataset.tab !== 'analytics') return;
+  const btns = [...document.querySelectorAll('#jumpBar button')];
+  const edge = document.getElementById('jumpBar').getBoundingClientRect().bottom + 40;
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+  const cur = atEnd ? btns[btns.length - 1] : btns.filter(b => document.getElementById(b.dataset.to).getBoundingClientRect().top <= edge).pop();
+  btns.forEach(b => b.classList.toggle('active', b === cur));
+}, { passive: true });
+const _unfolded = {};
+const FOLD_AT = 6;
+function foldRows(tbodyId, what) {
+  const body = document.getElementById(tbodyId);
+  const rows = [...body.rows];
+  if (rows.length <= FOLD_AT + 1) return;
+  if (!_unfolded[tbodyId]) rows.slice(FOLD_AT).forEach(r => { r.style.display = 'none'; });
+  const tr = body.insertRow();
+  tr.className = 'fold';
+  tr.innerHTML = '<td colspan="' + rows[0].cells.length + '"><button class="link">' + (_unfolded[tbodyId] ? 'Show fewer' : 'Show all ' + rows.length + ' ' + what) + '</button></td>';
+  tr.querySelector('button').onclick = () => {
+    _unfolded[tbodyId] = !_unfolded[tbodyId];
+    rows.forEach((r, i) => { r.style.display = _unfolded[tbodyId] || i < FOLD_AT ? '' : 'none'; });
+    tr.remove();
+    foldRows(tbodyId, what);
+  };
+}
 
 // ========================
 // INIT
@@ -9583,10 +9749,6 @@ function initApp() {
   try { syncJurisdictionLock(); } catch(e) { console.warn('[initApp] jurisdictionLock:', e); }
   // First-run onboarding wizard — only on a genuinely fresh install, once.
   try { maybeStartOnboarding(); } catch(e) { console.warn('[initApp] onboarding:', e); }
-  try {
-    const apiEl = document.getElementById('apiKeyInput');
-    if (apiEl) apiEl.value = getApiKey() || '';
-  } catch(e) { console.warn('[initApp] apiKeyInput:', e); }
   if (typeof window.cs2vault !== 'undefined') {
     window.cs2vault.version().then(v => { document.title = `CS2 Vault v${v}`; }).catch(() => {});
     // Auto-updater listeners — silent download bar + auto-restart

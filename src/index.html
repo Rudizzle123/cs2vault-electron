@@ -761,6 +761,81 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
 .entry .ob-field input,.entry .ob-field select{height:44px;font-family:'Exo 2',sans-serif;font-size:15px;background:var(--bg);border-radius:8px;}
 .entry .ob-hint{font-family:'Exo 2',sans-serif;font-size:13px;color:var(--text2);}
 @media(max-width:900px){.neo .two{grid-template-columns:1fr;}.neo .set-grid{columns:1;}}
+
+/* ===== POLISH: one-line header, compact rows, keyboard hints ===== */
+:root{color-scheme:dark;--text3:#7c8ca3;}
+html{scrollbar-gutter:stable;}
+body:has(.modal-overlay.open){overflow:hidden;}
+::-webkit-scrollbar{width:10px;height:10px;}
+::-webkit-scrollbar-thumb{border-radius:5px;border:2px solid var(--surface);}
+header{padding:0 max(28px,calc((100% - 1544px)/2));gap:0 20px;min-height:60px;background:rgba(8,14,10,.97);}
+.logo{gap:10px;}
+nav{flex:1 1 auto;padding:0;gap:0;background:none;border:none;-webkit-app-region:no-drag;}
+.nav-tab{padding:0 13px;height:60px;display:flex;align-items:center;gap:7px;transition:color .15s;}
+.nav-tab.active,.nav-tab.active:hover{color:var(--accent);}
+.nav-count{min-width:20px;padding:1px 6px;border-radius:10px;background:var(--surface3);color:var(--text);font-family:'Exo 2',sans-serif;font-size:12px;text-align:center;}
+.nav-count:empty{display:none;}
+.header-right{gap:14px;flex-wrap:nowrap;}
+button.price-source-badge{background:none;cursor:pointer;height:40px;white-space:nowrap;}
+button.price-source-badge:hover{color:var(--text);}
+.status-dot{animation:none;}
+body:not([data-tab=holdings]):not([data-tab=analytics]) #statsGrid{display:none;}
+main{padding-top:20px;}
+.stats-grid{gap:10px;margin-bottom:20px;}
+.stat-card{padding:12px 16px 13px;}
+.stat-label{margin-bottom:3px;}
+.stat-sub{margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.neo .toolbar{margin-bottom:12px;}
+.search-box::before{content:'';width:15px;height:15px;left:13px;background:var(--text2);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E") center/contain no-repeat;}
+.search-box input::-webkit-search-cancel-button{-webkit-appearance:none;width:15px;height:15px;cursor:pointer;background:var(--text2);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E") center/contain no-repeat;}
+.search-box kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;}
+.search-box input:focus~kbd,.search-box input:not(:placeholder-shown)~kbd{display:none;}
+kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--border2);border-radius:5px;background:var(--surface2);color:var(--text2);font-family:'Exo 2',sans-serif;font-size:13px;text-align:center;}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:12px 20px;align-items:center;font-size:15px;}
+.link{background:none;border:none;padding:0;color:var(--accent);font-family:'Exo 2',sans-serif;font-size:14px;cursor:pointer;}
+.link:hover{color:var(--accent2);text-decoration:underline;}
+.found-row{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;justify-content:space-between;}
+.found-row>:not(:empty){margin-bottom:12px;}
+.found{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;font-size:14px;color:var(--text2);}
+.found b{color:var(--text);font-weight:600;}
+.neo td{padding-top:8px;padding-bottom:8px;}
+.neo tbody tr:hover td{background:rgba(232,153,60,.05);}
+.neo .gain small{margin-top:0;}
+.neo .item-name{line-height:1.3;}
+.neo .item-name small{margin-top:0;}
+.neo #holdingsTable .action-btns{gap:5px;}
+.neo #holdingsTable .action-btns .btn{padding:0 10px;}
+.trend-col{width:88px;}
+.sparkline-wrap{display:block;background:none;border:none;border-radius:4px;padding:4px 2px;cursor:pointer;}
+.sparkline-wrap:hover{background:var(--surface3);}
+.target-progress{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:13px;font-weight:400;color:var(--text2);white-space:nowrap;}
+.target-progress i{flex:0 0 56px;height:4px;border-radius:2px;background:var(--surface3);overflow:hidden;}
+.target-progress b{display:block;height:100%;background:var(--orange);}
+.neo .target-hit{margin-top:2px;font-size:13px;font-weight:600;color:var(--green);}
+.neo .on-target td:nth-child(2){box-shadow:inset 3px 0 0 var(--green);}
+.neo .empty-state .btn{margin:14px auto 0;}
+.neo .sec{margin-top:32px;scroll-margin-top:calc(var(--head-h,60px) + 64px);}
+#secValue{scroll-margin-top:calc(var(--head-h,60px) + 64px);}
+#tab-history .sec{margin-top:28px;}
+#histBar .search-box{flex:1 1 260px;}
+#histBar .hist-filters{margin:0;}
+.neo .jump{position:sticky;top:var(--head-h,60px);z-index:40;display:flex;gap:4px;margin:-8px -28px 14px;padding:8px 28px;background:rgba(8,12,8,.96);border-bottom:1px solid var(--border);}
+#tab-analytics .table-wrap th{position:static;}
+.jump button{height:32px;padding:0 13px;border:none;border-radius:6px;background:none;color:var(--text2);font-family:'Exo 2',sans-serif;font-size:14px;cursor:pointer;white-space:nowrap;}
+.jump button:hover{color:var(--text);}
+.jump button.active{background:var(--surface3);color:var(--text);font-weight:600;}
+.neo .fold td{text-align:center;padding:10px;}
+.neo .fold:hover td{background:none;}
+.neo .set-grid{max-width:none;}
+.toast-container{top:auto;bottom:20px;right:20px;align-items:flex-end;}
+.toast{text-align:left;color:var(--text);font-family:'Exo 2',sans-serif;font-size:14px;line-height:1.4;max-width:380px;cursor:pointer;border-radius:8px;}
+.toast:hover{background:var(--surface3);}
+:is(button,summary,select,a,input[type=checkbox],[tabindex]):focus-visible{outline:2px solid var(--accent2);outline-offset:2px;}
+.nav-tab:focus-visible,.jump button:focus-visible{outline-offset:-3px;}
+@media(max-width:1330px){header{padding-top:8px;}nav{order:3;flex-basis:100%;margin:0 -13px;}.nav-tab{height:44px;}.header-right{margin-left:auto;}}
+@media(max-width:1250px){.trend-col{display:none;}.stat-sub{white-space:normal;}.neo .item-name{min-width:170px;}.neo .hist-table th,.neo .hist-table td{padding-left:8px;padding-right:8px;}.stats-grid{grid-template-columns:repeat(6,minmax(0,1fr));}.stat-card{padding:11px 12px;}.stat-value{font-size:23px;}}
+@media(max-width:900px){.stats-grid{grid-template-columns:repeat(3,1fr);}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important;}}
 /* Narrow windows: the table scrolls sideways, with the row buttons pinned so they stay in reach */
 @media(max-width:1370px){
   .neo .table-wrap{overflow-x:auto;}
@@ -772,7 +847,7 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
 <script src="../assets/vendor/chart.umd.js"></script>
 <script src="../assets/vendor/chartjs-plugin-annotation.min.js"></script>
 </head>
-<body>
+<body data-tab="holdings">
 
 <div class="app">
 <header>
@@ -780,31 +855,29 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
     <div class="logo-icon"><img src="../assets/header-logo.png" alt="CS2 Vault"></div>
     <div class="logo-text">CS2 <span>VAULT</span></div>
   </div>
+<nav aria-label="Tabs">
+  <button class="nav-tab active" onclick="switchTab('holdings',this)" data-tab="holdings" title="Press 1">Holdings</button>
+  <button class="nav-tab" onclick="switchTab('selling',this)" data-tab="selling" title="Press 2">Selling<span class="nav-count" id="navSelling"></span></button>
+  <button class="nav-tab" onclick="switchTab('history',this)" data-tab="history" title="Press 3">Trade History</button>
+  <button class="nav-tab" onclick="switchTab('analytics',this)" data-tab="analytics" title="Press 4">Analytics</button>
+  <button class="nav-tab" onclick="switchTab('skins',this)" data-tab="skins" title="Press 5">Play Skins</button>
+  <button class="nav-tab" onclick="switchTab('watchlist',this)" data-tab="watchlist" title="Press 6">Watchlist</button>
+  <button class="nav-tab" onclick="switchTab('intelligence',this)" data-tab="intelligence" title="Press 7">Case Intel</button>
+  <button class="nav-tab" onclick="switchTab('settings',this)" data-tab="settings" title="Press 8">Settings</button>
+</nav>
   <div class="header-right">
-    <div class="price-source-badge">
-      <div class="status-dot offline" id="apiStatus"></div>
+    <button class="price-source-badge" onclick="goTab('settings')" title="Change your CSFloat key in Settings">
+      <span class="status-dot offline" id="apiStatus"></span>
       <span id="apiStatusText">No API key</span>
-    </div>
-    <input type="password" class="api-key-input" id="apiKeyInput" placeholder="CSFloat API key" oninput="saveApiKey(this.value)">
-    <button class="btn btn-secondary btn-sm" onclick="refreshAllPrices()" id="refreshBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Refresh prices</button>
-    <span id="refreshScopeLabel" style="font-size:11px;color:var(--text3);font-family:'Share Tech Mono',monospace;"></span>
+    </button>
+    <button class="btn btn-secondary btn-sm" onclick="refreshAllPrices()" id="refreshBtn" title="Press R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Refresh prices</button>
   </div>
 </header>
 
-<nav>
-  <button class="nav-tab active" onclick="switchTab('holdings',this)">Holdings</button>
-  <button class="nav-tab" onclick="switchTab('selling',this)">Selling</button>
-  <button class="nav-tab" onclick="switchTab('history',this)">Trade History</button>
-  <button class="nav-tab" onclick="switchTab('analytics',this)">Analytics</button>
-  <button class="nav-tab" onclick="switchTab('skins',this)">Play Skins</button>
-  <button class="nav-tab" onclick="switchTab('watchlist',this)">Watchlist</button>
-  <button class="nav-tab" onclick="switchTab('intelligence',this)">Case Intel</button>
-  <button class="nav-tab" onclick="switchTab('settings',this)">Settings</button>
-</nav>
 <main>
-  <div class="stats-grid">
+  <div class="stats-grid" id="statsGrid">
     <div class="stat-card"><div class="stat-label">Total invested</div><div class="stat-value" id="stat-invested">—</div><div class="stat-sub" id="stat-items">0 items</div></div>
-    <div class="stat-card blue" title="What your items are listed for today, before any fees. Uses the same prices as the P&amp;L column (Steam for cases, stickers and TUF, CSFloat for the rest)."><div class="stat-label">Market value</div><div class="stat-value" id="stat-value">—</div><div class="stat-sub" id="stat-value-sub">before fees</div><div class="stat-sub" id="stat-value-pnl"></div></div>
+    <div class="stat-card blue" title="What your items are listed for today, before any fees. Uses the same prices as the P&amp;L column (Steam for cases, stickers and TUF, CSFloat for the rest)."><div class="stat-label">Market value</div><div class="stat-value" id="stat-value">—</div><div class="stat-sub" id="stat-value-pnl">before fees</div></div>
     <div class="stat-card blue" title="What you would get if everything sold on CSFloat at today's price, after the 2% sale fee. Selling a large quantity could push the price lower."><div class="stat-label">Cash on CSFloat</div><div class="stat-value" id="stat-cash">—</div><div class="stat-sub" id="stat-cash-sub">after 2% fee</div></div>
     <div class="stat-card" id="stat-pnl-card" title="Cash on CSFloat minus what you paid for those items."><div class="stat-label">Profit if cashed out</div><div class="stat-value" id="stat-pnl">—</div><div class="stat-sub" id="stat-pnl-pct">0.00%</div></div>
     <div class="stat-card" id="stat-realised-card"><div class="stat-label">Realised profit</div><div class="stat-value" id="stat-realised">—</div><div class="stat-sub" id="stat-trades">0 trades</div></div>
@@ -819,22 +892,23 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
       <div id="allocLegend"></div>
     </div>
     <div class="toolbar">
-      <div class="search-box"><input type="text" placeholder="Search items..." oninput="filterTable(this.value)" id="searchInput"></div>
-      <select id="filterType" onchange="filterTable(document.getElementById('searchInput').value);updateRefreshScopeLabel()">
-        <option value="">All Types</option><option value="skin">Skins</option><option value="case">Cases</option>
-        <option value="sticker">All Stickers</option>
+      <div class="search-box"><input type="search" placeholder="Search items" oninput="filterTable(this.value)" id="searchInput" title="Press / to jump here"><kbd>/</kbd></div>
+      <select id="filterType" aria-label="Type" onchange="filterTable(document.getElementById('searchInput').value);updateRefreshScopeLabel();renderAllocBar()">
+        <option value="">All types</option>
+        <option value="case">Cases</option>
+        <option value="sticker">Stickers</option>
         <option value="character">↳ Character Craft</option>
         <option value="elemental">↳ Elemental Craft</option>
         <option value="austin">↳ Austin Major</option>
-        <option value="armory">All Armory</option>
-        <option value="skin">All Skins</option>
+        <option value="skin">Skins</option>
         <option value="graphic">↳ Graphic Design</option>
         <option value="gallery">↳ Gallery Case</option>
-        <option value="knife">Knives/Gloves</option>
-        <option value="tuf">⚙ Trade-up Fillers (TUF)</option>
+        <option value="knife">Knives and gloves</option>
+        <option value="armory">Armory</option>
+        <option value="tuf">Trade-up fillers (TUF)</option>
       </select>
-      <select id="filterStatus" onchange="filterTable(document.getElementById('searchInput').value)">
-        <option value="">All Status</option><option value="profit">In Profit</option><option value="loss">At Loss</option>
+      <select id="filterStatus" aria-label="Profit or loss" onchange="filterTable(document.getElementById('searchInput').value)">
+        <option value="">Profit or loss</option><option value="profit">In profit</option><option value="loss">At a loss</option>
       </select>
       <button class="btn btn-secondary" onclick="toggleBulkMode()" id="bulkModeToggleBtn">Select</button>
       <details class="drop" id="holdingsMore">
@@ -850,13 +924,13 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
           <button onclick="openActivityLog()" id="activityLogBtn">Activity log</button>
         </div>
       </details>
-      <button class="btn btn-primary" onclick="openAddModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add item</button>
+      <button class="btn btn-primary" onclick="openAddModal()" title="Press N"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add item</button>
     </div>
     <div id="heatmapWrap" style="display:none;">
       <div class="section-heading" style="margin-bottom:12px;">Price Heatmap</div>
       <div class="heatmap-grid" id="heatmapGrid"></div>
     </div>
-    <div class="hint" style="margin-bottom:10px;" id="priceChangeNote"></div>
+    <div class="found-row"><div class="found" id="holdingsFound" aria-live="polite"></div><span id="refreshScopeLabel"></span></div>
     <!-- Bulk action bar (v2.8.0) — appears when rows are selected -->
     <div id="bulkBar" style="display:none;align-items:center;gap:10px;margin-bottom:8px;padding:8px 12px;background:rgba(34,197,94,0.06);border:1px solid var(--border);border-radius:8px;">
       <span id="bulkCount" style="font-size:14px;color:var(--text);"></span>
@@ -867,10 +941,10 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
     <div class="table-wrap">
       <table id="holdingsTable"><thead><tr>
         <th class="bulk-col" style="width:28px;text-align:center;"><input type="checkbox" id="bulkAllCb" onclick="bulkToggleAll(this.checked)" title="Select all visible rows"></th>
-        <th data-key="name" onclick="sortTable('name')">Item</th><th data-key="type" onclick="sortTable('type')">Type</th><th data-key="qty" class="r" onclick="sortTable('qty')">Quantity</th><th data-key="buyPrice" class="r" onclick="sortTable('buyPrice')">Paid each</th><th data-key="totalInvested" class="r" onclick="sortTable('totalInvested')">Invested</th>
-        <th class="r">CSFloat</th><th class="r">Steam</th><th data-key="pnl" class="r" onclick="sortTable('pnl')">Profit</th><th data-key="buyDate" onclick="sortTable('buyDate')">Bought</th><th>Price checked</th><th></th>
+        <th data-key="name" onclick="sortTable('name')">Item</th><th data-key="type" onclick="sortTable('type')">Type</th><th data-key="qty" class="r" onclick="sortTable('qty')">Qty</th><th data-key="buyPrice" class="r" onclick="sortTable('buyPrice')">Paid each</th><th data-key="totalInvested" class="r" onclick="sortTable('totalInvested')">Invested</th>
+        <th class="r">CSFloat</th><th class="r">Steam</th><th class="trend-col" title="Price over the last 30 days. Click a line for the full chart.">30 days</th><th data-key="pnl" class="r" onclick="sortTable('pnl')">Profit</th><th data-key="buyDate" onclick="sortTable('buyDate')">Bought</th><th>Checked</th><th></th>
       </tr></thead><tbody id="holdingsBody"></tbody></table>
-      <div class="empty-state" id="holdingsEmpty" style="display:none"><div class="empty-icon">◈</div><h3>Nothing here</h3><p>Add an item, or clear your search and filters</p></div>
+      <div class="empty-state" id="holdingsEmpty" style="display:none"><h3 id="holdingsEmptyTitle"></h3><p id="holdingsEmptyText"></p><button class="btn btn-secondary" id="holdingsEmptyBtn"></button></div>
     </div>
   </div>
 
@@ -882,19 +956,20 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
       <table id="listingsTable"><thead><tr>
         <th>Item</th><th>Platform</th><th class="r">Quantity</th><th class="r">Price each</th><th class="r">You get each</th><th class="r">You get in total</th><th class="r">Profit</th><th>Listed</th><th></th>
       </tr></thead><tbody id="listingsBody"></tbody></table>
-      <div class="empty-state" id="listingsEmpty" style="display:none"><h3>Nothing listed</h3><p>In Holdings, click List on an item to track it here</p></div>
+      <div class="empty-state" id="listingsEmpty" style="display:none"><h3>Nothing listed</h3><p>In Holdings, click List on an item to track it here</p><button class="btn btn-secondary" onclick="goTab('holdings')">Go to Holdings</button></div>
     </div>
   </div>
 
   <div class="tab-panel neo" id="tab-history">
-    <div class="toolbar">
-      <div class="search-box"><input type="text" placeholder="Search sold items..." oninput="filterHistory(this.value)"></div>
+    <div class="tab-head">
+      <div><div class="tab-title">Tax so far</div><div class="hint">Estimate only, not tax advice</div></div>
       <button class="btn btn-secondary" onclick="openCashOutCalc()">Cash out calculator <span id="proBadgeCashOut" class="pro-inline-badge" style="display:none;">PRO</span></button>
       <button class="btn btn-secondary" onclick="exportHistoryCSV()">Export CSV <span id="proBadgeExportHist" class="pro-inline-badge" style="display:none;">PRO</span></button>
       <button class="btn btn-secondary" onclick="exportCGTReport()">Export CGT report <span id="proBadgeCGTReport" class="pro-inline-badge" style="display:none;">PRO</span></button>
     </div>
-    <div id="cgtSummary" style="margin-bottom:16px;"></div>
-    <div id="histFilters" class="hist-filters"></div>
+    <div id="cgtSummary"></div>
+    <div class="tab-head sec" id="histHead"><div><div class="tab-title">Sales</div></div></div>
+    <div class="toolbar" id="histBar"><div class="search-box"><input type="search" placeholder="Search sold items" oninput="filterHistory(this.value)" id="histSearch" title="Press / to jump here"><kbd>/</kbd></div><div id="histFilters" class="hist-filters"></div></div>
     <div id="historyList"></div>
   </div>
 
@@ -908,7 +983,7 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
       <table id="skinsTable"><thead><tr>
         <th>Item</th><th class="r">Quantity</th><th class="r">Paid each</th><th class="r">Total paid</th><th class="r">CSFloat</th><th class="r">Steam</th><th class="r">Profit</th><th>Price checked</th><th></th>
       </tr></thead><tbody id="skinsBody"></tbody></table>
-      <div class="empty-state" id="skinsEmpty" style="display:none"><h3>No play skins</h3><p>Add the skins you use in game, kept apart from your investments</p></div>
+      <div class="empty-state" id="skinsEmpty" style="display:none"><h3>No play skins</h3><p>Add the skins you use in game, kept apart from your investments</p><button class="btn btn-secondary" onclick="openAddSkinModal()">Add play skin</button></div>
     </div>
   </div>
 
@@ -941,8 +1016,11 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
   </div>
 
   <div class="tab-panel neo" id="tab-analytics">
+    <div class="jump" id="jumpBar" role="navigation" aria-label="Sections">
+      <button onclick="jumpTo(this)" data-to="secValue">Value</button><button onclick="jumpTo(this)" data-to="secMoves">Price moves</button><button onclick="jumpTo(this)" data-to="secHold">What you hold</button><button onclick="jumpTo(this)" data-to="secMonths">Sales by month</button><button onclick="jumpTo(this)" data-to="secLong">Long-term history</button><button onclick="jumpTo(this)" data-to="secHealth">Health</button>
+    </div>
     <!-- Portfolio value over time -->
-    <div class="tab-head"><div><div class="tab-title">Portfolio value</div><div class="hint">Saved each day you open the app</div></div>
+    <div class="tab-head" id="secValue"><div><div class="tab-title">Portfolio value</div><div class="hint">Saved each day you open the app</div></div>
       <div class="hchip-group"><button class="hchip value-range-btn" onclick="setValueRange(7,this)">7 days</button><button class="hchip value-range-btn" onclick="setValueRange(30,this)">30 days</button><button class="hchip value-range-btn" onclick="setValueRange(90,this)">90 days</button><button class="hchip value-range-btn" onclick="setValueRange(180,this)">6 months</button><button class="hchip value-range-btn active" onclick="setValueRange(365,this)">1 year</button><button class="hchip value-range-btn" onclick="setValueRange(0,this)">All</button></div>
     </div>
     <div class="card">
@@ -955,7 +1033,7 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
     </div>
 
     <!-- Trending -->
-    <div class="tab-head sec"><div><div class="tab-title">Price moves</div><div class="hint">The biggest rises and falls in what you hold</div></div>
+    <div class="tab-head sec" id="secMoves"><div><div class="tab-title">Price moves</div><div class="hint">The biggest rises and falls in what you hold</div></div>
       <button class="btn btn-secondary" onclick="fetchAllSteamHistory()" id="steamHistoryBtn" title="Get past prices from the Steam Market. Takes a few seconds per item.">Get Steam price history</button>
       <div class="hchip-group"><button class="hchip trend-range-btn active" data-days="7" onclick="setTrendRange(7,this)">7 days</button><button class="hchip trend-range-btn" data-days="30" onclick="setTrendRange(30,this)">30 days</button><button class="hchip trend-range-btn" data-days="90" onclick="setTrendRange(90,this)">90 days</button></div>
     </div>
@@ -967,7 +1045,7 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
     <div class="note" id="trendEmpty" style="display:none;">Not enough past prices yet. Refresh prices over a few days, or get the Steam price history.</div>
 
     <!-- Split + performers -->
-    <div class="tab-head sec"><div><div class="tab-title">What you hold</div></div></div>
+    <div class="tab-head sec" id="secHold"><div><div class="tab-title">What you hold</div></div></div>
     <div class="two">
       <div class="card"><div class="card-title">Split by money put in</div>
         <div style="position:relative;height:240px;"><canvas id="allocationChart"></canvas></div>
@@ -979,14 +1057,14 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
     </div>
 
     <!-- Monthly -->
-    <div class="tab-head sec"><div><div class="tab-title">Profit from sales by month</div></div>
+    <div class="tab-head sec" id="secMonths"><div><div class="tab-title">Profit from sales by month</div></div>
       <button class="btn btn-secondary" onclick="exportMonthlyCSV()">Export CSV</button>
       <button class="btn btn-secondary" onclick="exportMonthlyPDF()">Export PDF</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Month</th><th class="r">Sales</th><th class="r">Profit</th></tr></thead><tbody id="analyticsMontly"></tbody></table></div>
 
     <!-- Long-term history -->
-    <div class="tab-head sec"><div><div class="tab-title">Long-term history</div><div class="hint">A snapshot is saved on the 3rd of each month. Last one: <span id="lastSnapshot">none yet</span></div></div>
+    <div class="tab-head sec" id="secLong"><div><div class="tab-title">Long-term history</div><div class="hint">A snapshot is saved on the 3rd of each month. Last one: <span id="lastSnapshot">none yet</span></div></div>
       <button class="btn btn-secondary" onclick="takeSnapshot()">Take a snapshot now</button>
     </div>
     <div class="hist-filters">
@@ -1008,7 +1086,7 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
     </div>
 
     <!-- Health -->
-    <div class="tab-head sec"><div><div class="tab-title">Portfolio health</div><div class="hint">How spread out your money is, and what might need a look</div></div>
+    <div class="tab-head sec" id="secHealth"><div><div class="tab-title">Portfolio health</div><div class="hint">How spread out your money is, and what might need a look</div></div>
       <button class="btn btn-secondary" onclick="renderHealthReport()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Update report</button>
     </div>
     <div class="stack">
@@ -1127,7 +1205,7 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
       <div class="card set">
         <div class="card-title">About</div>
         <p>The tax figures are <b>estimates, not tax advice</b>. Check with an accountant before filing.</p>
-        <div class="set-row"><button class="btn btn-secondary" onclick="openLegal('privacy')">Privacy policy</button><button class="btn btn-secondary" onclick="openLegal('terms')">Terms of service</button><button class="btn btn-secondary" onclick="reopenOnboarding()">Run setup again</button></div>
+        <div class="set-row"><button class="btn btn-secondary" onclick="openLegal('privacy')">Privacy policy</button><button class="btn btn-secondary" onclick="openLegal('terms')">Terms of service</button><button class="btn btn-secondary" onclick="reopenOnboarding()">Run setup again</button><button class="btn btn-secondary" onclick="openModal('keysModal')">Keyboard shortcuts</button></div>
       </div>
 
     </div>
@@ -1138,8 +1216,14 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
 <div class="menu" id="rowMenu" role="menu"></div>
 
 </div>
-<div class="toast-container" id="toastContainer"></div>
+<div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
+<div class="modal-overlay" id="keysModal">
+  <div class="modal entry" role="dialog" aria-modal="true" aria-labelledby="keysTitle" style="width:420px;">
+    <div class="modal-header"><div class="modal-title" id="keysTitle">Keyboard <span>Shortcuts</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('keysModal')">✕</button></div>
+    <div class="modal-body"><dl class="keys"><dt><kbd>1 to 8</kbd></dt><dd>Switch tab</dd><dt><kbd>/</kbd></dt><dd>Search</dd><dt><kbd>N</kbd></dt><dd>Add an item</dd><dt><kbd>R</kbd></dt><dd>Refresh prices</dd><dt><kbd>Esc</kbd></dt><dd>Close a window or clear the search</dd><dt><kbd>Ctrl + Enter</kbd></dt><dd>Save the open window</dd><dt><kbd>?</kbd></dt><dd>Show this list</dd></dl></div>
+  </div>
+</div>
 <!-- First-Run Onboarding Wizard (Phase 4a) -->
 <!-- In-app confirm box (confirmDialog in app.js) -->
 <div class="modal-overlay" id="confirmModal" style="z-index:3000;">

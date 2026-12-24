@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 24 December 2026 (v3.17.1: fixes from a full scan) | Current version: v3.17.1
+Last updated: 27 December 2026 (v3.18.0: big polish) | Current version: v3.18.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.17.1 (24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.18.0 (27 Dec: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -18,11 +18,25 @@ Last updated: 24 December 2026 (v3.17.1: fixes from a full scan) | Current versi
 3. **Left over from the new look:**
    - **Watchlist prices** never update with the main refresh (`refreshWatchlistPrices()` is not called anywhere). The tab now says so. Rudi has been offered automatic updates, not decided
    - **Item pictures in Holdings** need a saved picture per item. Fetching them from Steam competes with price refreshes, so do it as its own update
-4. **Remaining audit items:** item thumbnails, keyboard shortcuts, hiding the Pro preview toggle. Move the inline CSS into `src/styles.css` before visual work
+4. **Remaining audit items:** item thumbnails, hiding the Pro preview toggle. Move the inline CSS into `src/styles.css` before visual work
 
 ---
 
 ## What's Been Built (Complete)
+
+### v3.18.0 — Big polish ✅
+No tax-engine, storage-format, import, Steam login, updater or price-fetching changes. Compared with v3.17.1 on sample data: same saved holdings and sales, same tax and headline figures, same price history per item.
+
+- **Header:** tabs sit in one sticky bar with the logo and Refresh. The CSFloat key box is now only in Settings; the status text links there. Tabs keep their scroll position (`_tabScroll`). Selling shows a count
+- **Stat cards** show on Holdings and Analytics only (CSS on `body[data-tab]`)
+- **Holdings:** wear on the second line, 30-day line in its own column, about twice as many rows on screen. `renderFound()` shows totals for a search or filter. Under 1,250px the 30-day column is hidden so Profit stays visible
+- **Speed:** `priceEntries()` caches the parsed price log. It was parsed once per row, so with 61 items and 27,000 saved prices a redraw took about 290ms, now about 17ms. RULE: treat what it returns as read-only
+- **Keyboard:** 1 to 8, /, Ctrl+F, N, R, Esc, Ctrl+Enter, ? (list in Settings, About). Esc asks first if anything was typed. Plain Enter never saves, so a sale can't be recorded by accident
+- **Windows:** cursor starts in the first box, Tab stays inside, focus returns after closing. Set up on `DOMContentLoaded` because three windows sit after the scripts
+- **Analytics:** sticky section links; months and snapshots fold after 6 rows (`foldRows()`)
+- **Trade History:** tax first, then search and filters next to the sales table
+- **Messages:** bottom right, click to dismiss, at most 4, errors stay 9 seconds
+- **Fixed:** clicking outside the price chart now closes it; the Type filter listed Skins twice; money in windows and tax cards has thousands commas
 
 ### v3.17.1 — Fixes from a full scan ✅
 No storage-format, tax-engine, Steam login or updater changes. Each bug was reproduced first.
