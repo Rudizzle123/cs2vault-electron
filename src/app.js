@@ -89,7 +89,28 @@ if (!window._storeSet) window._storeSet = function(k,v) { window._store[k]=v; tr
 // ========================
 const STORAGE_KEY = 'cs2vault_holdings';
 const HISTORY_KEY = 'cs2vault_history';
-function loadData() { try { return JSON.parse(window._store[STORAGE_KEY]) || []; } catch { return []; } }
+function _readStoredHoldings() { try { return JSON.parse(window._store[STORAGE_KEY]) || []; } catch { return []; } }
+// Saved holdings, plus any newer prices still only in memory. A refresh saves every
+// 10 items, so a change made part-way through would otherwise bring old prices back.
+function loadData() {
+  const saved = _readStoredHoldings();
+  if (Array.isArray(holdings) && holdings.length && Array.isArray(saved)) {
+    const live = new Map(holdings.map(h => [h.id, h.prices]));
+    saved.forEach(h => {
+      const p = live.get(h.id);
+      if (p && (p.fetchedAt || 0) > ((h.prices && h.prices.fetchedAt) || 0)) h.prices = p;
+    });
+  }
+  return saved;
+}
+// Put a fetched price on the holding as it is now. Looked up by id, because a top-up,
+// delete or bulk edit during a refresh replaces the objects the refresh started with.
+function applyHoldingPrice(id, prices) {
+  const live = holdings.find(h => h.id === id);
+  if (!live || !prices) return;
+  live.prices = prices;
+  recordPrice(live, prices);
+}
 function saveData(d) { window._storeSet(STORAGE_KEY, JSON.stringify(d)); }
 function loadHistory() { try { return JSON.parse(window._store[HISTORY_KEY]) || []; } catch { return []; } }
 function saveHistory(d) { window._storeSet(HISTORY_KEY, JSON.stringify(d)); }
@@ -2141,7 +2162,7 @@ async function runAutoRefresh() {
       const r = await runTwoLaneRefresh(staleHoldings, {
         onProgress: (done, total) => { if (btn) { btn.innerHTML = `<span class="loading-spinner"></span> Auto ${done}/${total}`; btn.disabled = true; } },
         onItemDone: (item, prices) => {
-          if (prices) { item.prices = prices; recordPrice(item, prices); }
+          applyHoldingPrice(item.id, prices);
           if (++_saveCounter % 10 === 0) saveData(holdings);
           renderHoldings();
         },
@@ -2164,6 +2185,7 @@ async function runAutoRefresh() {
   }
   if (updated > 0) {
     updateStats();
+    try { recordValueSnapshot(); } catch (e) {}   // today's point on the value chart uses these prices
     captureHeatmapSnapshot();
     if (heatmapVisible) renderHeatmap();
     checkAlertsAgainstHoldings();
@@ -2210,7 +2232,7 @@ async function refreshAllPrices() {
     res = await runTwoLaneRefresh(work, {
       onProgress: (done, total) => { btn.innerHTML = `<span class="loading-spinner"></span> ${done}/${total} ${scopeLabel}`; },
       onItemDone: (item, prices) => {
-        if (prices) { item.prices = prices; recordPrice(item, prices); }
+        applyHoldingPrice(item.id, prices);
         // Throttled persistence: full-file store writes are expensive, so save
         // every 10th item for crash resilience; the finally block does the last one
         if (++_saveCounter % 10 === 0) saveData(holdings);
@@ -2247,7 +2269,7 @@ async function refreshSingleItem(id) {
   if (!item.marketHash) { openPriceModal(id); return; }
   updateRowPriceLoading(id);
   const prices = await fetchPrices(item);
-  if (prices) { item.prices = { ...prices, fetchedAt: Date.now() }; recordPrice(item, prices); toast(`Updated: ${item.name}`, 'success'); }
+  if (prices) { applyHoldingPrice(id, { ...prices, fetchedAt: Date.now() }); toast(`Updated: ${item.name}`, 'success'); }
   else toast(`Failed to fetch ${item.name}`, 'error');
   saveData(holdings);
   renderHoldings();
@@ -2296,7 +2318,7 @@ function renderPriceColumns(item, p, ago) {
 // ========================
 // RENDER
 // ========================
-const typeLabels = { skin:'Skin', case:'Case', sticker:'Sticker', armory:'Armory', knife:'Knife/Glove' };
+const typeLabels = { agent:'Agent', charm:'Charm', skin:'Skin', case:'Case', sticker:'Sticker', armory:'Armory', knife:'Knife/Glove' };
 const typeBadge  = { skin:'badge-skin', case:'badge-case', sticker:'badge-sticker', armory:'badge-armory', knife:'badge-knife' };
 
 function getBestPrice(item) {
@@ -2375,7 +2397,7 @@ function renderHoldings() {
   document.querySelectorAll('#holdingsTable th[data-key]').forEach(th => {
     if (th.dataset.key === sortKey) th.dataset.dir = sortDir; else delete th.dataset.dir;
   });
-  closeRowMenu();
+  if (_rowMenuId && !filtered.some(h => h.id === _rowMenuId)) closeRowMenu();   // stay open while prices refresh
   empty.style.display = filtered.length ? 'none' : 'block';
   const listings = loadListings();
   tbody.innerHTML = filtered.map(item => {
@@ -2415,7 +2437,7 @@ function renderHoldings() {
     return `<tr data-id="${item.id}" ${target && best && best >= target ? 'style="border-left:3px solid var(--green);"' : ''}>
       <td class="bulk-col" style="text-align:center;"><input type="checkbox" class="bulk-cb" ${_bulkSel.has(item.id) ? 'checked' : ''} onclick="bulkToggleOne('${item.id}', this.checked)"></td>
       <td><div class="item-name">${escHtml(item.name)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Selling tab">' + listed + ' selling</span>' : ''}${subHtml}${targetHtml}${buildSparkline(item.id)}</div></td>
-      <td><span class="type-badge ${typeBadge[item.type]}">${typeLabels[item.type]}</span></td>
+      <td><span class="type-badge ${typeBadge[item.type] || 'badge-skin'}">${typeLabels[item.type] || 'Other'}</span></td>
       <td class="mono r">${item.qty.toLocaleString()}</td>
       <td class="mono r">${fmtMoneyLoc(Number(item.buyPrice), 2)}</td>
       <td class="mono r">${fmtMoneyLoc(item.buyPrice * item.qty, 2)}</td>
@@ -4529,6 +4551,13 @@ function openAddModal() {
   if (ccyEl) ccyEl.value = getDisplayCurrency();
   openEntryWindow('item', false, 'Add to holdings');
 }
+// Blank means 1, as before. Zero or less is refused.
+function validQty(inputId) {
+  const v = document.getElementById(inputId).value.trim();
+  if (v === '' || parseInt(v) >= 1) return true;
+  toast('Enter a quantity of 1 or more', 'error');
+  return false;
+}
 // Shared by Add/Edit Investment (prefix 'item') and Add/Edit Play Skin (prefix 'skin')
 function openEntryWindow(prefix, editing, addLabel) {
   document.getElementById(prefix + 'SaveBtn').textContent = editing ? 'Save changes' : addLabel;
@@ -4558,6 +4587,12 @@ function updateEntryTotal(prefix) {
   const ccy = document.getElementById(prefix + 'BuyCcy').value || 'GBP';
   document.getElementById(prefix + 'Total').textContent = curSymOf(ccy) + (qty * price).toFixed(2);
 }
+// Quantity, price, currency and date as shown in the window. If these haven't changed,
+// saving an edit must leave the recorded purchases alone.
+let _itemCostAtOpen = '';
+function _itemCostKey() {
+  return ['itemQty', 'itemBuyPrice', 'itemBuyCcy', 'itemBuyDate'].map(id => document.getElementById(id).value).join('|');
+}
 function openEditModal(id) {
   const item = holdings.find(h => h.id === id);
   if (!item) return;
@@ -4568,7 +4603,9 @@ function openEditModal(id) {
   document.getElementById('itemQty').value = item.qty;
   // Show the originally entered amount + currency when present (non-GBP entry)
   const ccyEl2 = document.getElementById('itemBuyCcy');
-  if (item.origCurrency && item.origCurrency !== 'GBP' && item.origAmount != null) {
+  // With several purchases, origAmount is only the first one's price, so show the average in GBP
+  const oneLot = ensureLots(item).length === 1;
+  if (oneLot && item.origCurrency && item.origCurrency !== 'GBP' && item.origAmount != null) {
     document.getElementById('itemBuyPrice').value = item.origAmount;
     if (ccyEl2) ccyEl2.value = item.origCurrency;
   } else {
@@ -4580,6 +4617,7 @@ function openEditModal(id) {
   document.getElementById('itemNotes').value = item.notes || '';
   document.getElementById('itemIsTuf').checked = item.isTuf || false;
   document.getElementById('itemSteamFunded').checked = !!item.steamFunded;
+  _itemCostAtOpen = _itemCostKey();
   openEntryWindow('item', true);
 }
 
@@ -4702,6 +4740,13 @@ async function saveItem() {
   if (!name || isNaN(buyPriceEntered) || buyPriceEntered <= 0) { toast('Fill in Name and Buy Price', 'error'); return; }
   const ccy = (document.getElementById('itemBuyCcy') || {}).value || 'GBP';
   const buyDate = document.getElementById('itemBuyDate').value;
+  if (!validQty('itemQty')) return;
+  const editId = document.getElementById('editId').value;
+  const editing = editId && holdings.find(h => h.id === editId);
+  const costUnchanged = !!editing && _itemCostKey() === _itemCostAtOpen;
+  const purchases = editing ? ensureLots(editing).length : 0;
+  if (purchases > 1 && !costUnchanged && !(await confirmDialog({ title: 'Combine purchases?', ok: 'Combine', danger: true,
+    message: 'You bought this in ' + purchases + ' separate purchases. Changing the quantity, price or date here replaces them with one, which can change your tax figures.\n\nTo add units you bought later, use Add instead.' }))) return;
   // Convert entered amount to base GBP at the TRANSACTION date (Phase 1 FX provenance)
   const fx = await toBaseGBP(buyPriceEntered, ccy, buyDate);
   if (!fx) { toast('FX rate unavailable for ' + ccy + ' — item not saved', 'error'); return; }
@@ -4715,15 +4760,20 @@ async function saveItem() {
     isTuf: document.getElementById('itemIsTuf').checked,
     steamFunded: document.getElementById('itemSteamFunded').checked
   };
-  const editId = document.getElementById('editId').value;
   if (editId) {
     const item = holdings.find(h => h.id === editId);
     if (item) {
       const before = _logSnapshot(item);
+      if (costUnchanged) {
+        // Only the name, type, notes etc. changed: keep the purchases exactly as recorded
+        ['qty', 'buyPrice', 'buyDate', 'origCurrency', 'origAmount', 'fxRate'].forEach(k => delete obj[k]);
+        Object.assign(item, obj);
+      } else {
       Object.assign(item, obj);
       // Editing a holding rewrites it to a single lot at the entered cost
       // (an explicit manual correction collapses prior lot structure).
       item.lots = [ makeLot(obj.qty, obj.buyPrice, buyDate, ccy, fx.fxRate, buyPriceEntered) ];
+      }
       const after = _logSnapshot(item);
       const diff = _logDiff(before, after);
       if (diff.length) logActivity('edit', 'holding', after, diff);
@@ -5053,9 +5103,11 @@ async function confirmSell() {
   const qty = parseInt(document.getElementById('sellQty').value) || 1;
   const sellPriceEntered = parseFloat(document.getElementById('sellPrice').value);
   if (!sellPriceEntered || sellPriceEntered <= 0) { toast('Enter a sell price or total received', 'error'); return; }
+  if (!validQty('sellQty')) return;
   if (qty > item.qty) { toast(`Only ${item.qty} in stock`, 'error'); return; }
   const sellNet = sellNetTotal(sellPriceEntered, qty);
   const sellDate = document.getElementById('sellDate').value;
+  if (!sellDate) { toast('Enter the date sold', 'error'); return; }   // undated sales can't go in a tax year
   const fx = await resolveSellFx(sellDate);
   if (!fx) return;
   const sellPrice = +(sellPriceEntered * fx.fxRate).toFixed(6); // base GBP
@@ -6351,6 +6403,7 @@ async function saveSkin() {
   const name = document.getElementById('skinName').value.trim();
   const buyPriceEntered = parseFloat(document.getElementById('skinBuyPrice').value);
   const marketHash = document.getElementById('skinMarketHash').value.trim();
+  if (!validQty('skinQty')) return;
   if (!name || isNaN(buyPriceEntered) || buyPriceEntered <= 0) { toast('Fill in Name and Buy Price', 'error'); return; }
   const ccy = (document.getElementById('skinBuyCcy') || {}).value || 'GBP';
   const fx = await toBaseGBP(buyPriceEntered, ccy, todayStr());
@@ -6422,9 +6475,11 @@ confirmSell = async function() {
     const qty = parseInt(document.getElementById('sellQty').value) || 1;
     const sellPriceEntered = parseFloat(document.getElementById('sellPrice').value);
     if (!sellPriceEntered || sellPriceEntered <= 0) { toast('Enter a sell price or total received', 'error'); return; }
+    if (!validQty('sellQty')) return;
     if (qty > skin.qty) { toast(`Only ${skin.qty} in stock`, 'error'); return; }
     const sellNet = sellNetTotal(sellPriceEntered, qty);
     const sellDate = document.getElementById('sellDate').value;
+    if (!sellDate) { toast('Enter the date sold', 'error'); return; }
     const fx = await resolveSellFx(sellDate);
     if (!fx) return;
     const sellPrice = +(sellPriceEntered * fx.fxRate).toFixed(6); // base GBP
@@ -7724,14 +7779,15 @@ async function clearAllData() {
   // deliberately NOT cleared here — wiping a paid licence on "clear data" would
   // lock a paying customer out of a purchase they made. Use Settings → Remove
   // licence to sign out of Pro on this machine.
-  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks'];
+  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply'];
   keys.forEach(k => {
     window._store[k] = null;
     window.cs2vault.store.delete(k);
   });
   // Also drop the encrypted Steam GC session token (main-process-only key)
   try { if (window.cs2vault.gc) window.cs2vault.gc.clearToken(); } catch (e) {}
-  holdings = []; tradeHistory = [];
+  holdings = []; tradeHistory = []; skins = [];   // anything left in memory would be saved again
+  renderSkins(); renderWatchlist(); renderAlerts(); syncCostBasisSettingsUI();
   renderHoldings(); updateStats(); renderHistory(); renderListings(); renderAnalytics();
   toast('All data cleared', 'info');
   updateSettingsInfo();

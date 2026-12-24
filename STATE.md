@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 24 December 2026 (v3.17.0: new look finished) | Current version: v3.17.0
+Last updated: 24 December 2026 (v3.17.1: fixes from a full scan) | Current version: v3.17.1
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.17.0 (24 Dec: new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.17.1 (24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -23,6 +23,17 @@ Last updated: 24 December 2026 (v3.17.0: new look finished) | Current version: v
 ---
 
 ## What's Been Built (Complete)
+
+### v3.17.1 — Fixes from a full scan ✅
+No storage-format, tax-engine, Steam login or updater changes. Each bug was reproduced first.
+
+- **Editing a holding** always collapsed its lots into one, even for a note. Lots and cost fields are now left alone unless quantity, price, currency or date changed (`_itemCostKey()`); with several lots the app asks before combining. Lots merged by earlier versions can't be recovered. With several lots the window shows the GBP average, not the first purchase's foreign price
+- **Refresh while editing:** prices are applied by id (`applyHoldingPrice()`), and `loadData()` keeps newer in-memory prices. RULE: never hold on to a holding object across an `await`; look it up again
+- **Background refresh** now records today's value point
+- **Validation:** a sale needs a date; quantities below 1 are refused (blank still means 1)
+- **Clear all data** also clears play skins in memory, price log, Steam history, case supply and the Steam CGT setting. API keys and licence stay
+- The Holdings row menu stays open while prices refresh
+- **Known, not fixed:** `refreshWatchlistPrices`, `getSteamHistoricalPrice`, `getBuffHtml`, `fetchPricempireHistory`, `proBadge`, `getCurrentTaxYear` and the `.arb-*` CSS are unused
 
 ### v3.17.0 — New look finished: Analytics, Case Intel, Settings, remaining windows ✅
 Also both imports, storage units, bulk sell, cash out, activity log, price history and first-run setup. No tax-engine, storage, import, Steam login or price-fetching changes.
