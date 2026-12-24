@@ -24,21 +24,19 @@ function openTargetModal(id) {
 }
 
 function updateTargetPreview() {
-  const id   = document.getElementById('targetItemId').value;
-  const item = holdings.find(h => h.id === id);
+  const item = holdings.find(h => h.id === document.getElementById('targetItemId').value);
   if (!item) return;
-  const target = parseFloat(document.getElementById('targetPriceInput').value);
-  const preview = document.getElementById('targetPreview');
-  if (!target || isNaN(target)) { preview.textContent = ''; return; }
-  const gain = ((target - item.buyPrice) / item.buyPrice * 100).toFixed(1);
-  const totalGain = (target - item.buyPrice) * item.qty;
+  const target = parseFloat(document.getElementById('targetPriceInput').value) || 0;
   const best = getBestPrice(item);
-  const distance = best ? ((target - best) / best * 100).toFixed(1) : null;
-  preview.innerHTML = `
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;">
-      <div><div style="font-size:10px;color:var(--text3);text-transform:uppercase;">Gain vs buy price</div><div style="color:var(--green);font-weight:700;">+${gain}% (+${fmtMoney(totalGain, 2)})</div></div>
-      ${distance !== null ? `<div><div style="font-size:10px;color:var(--text3);text-transform:uppercase;">Distance from now</div><div style="color:var(--orange);font-weight:700;">${distance > 0 ? '+' : ''}${distance}%</div></div>` : ''}
-    </div>`;
+  const sign = v => (v > 0 ? '+' : '');
+  const set = (id, text, cls) => { const el = document.getElementById(id); el.textContent = text; el.className = cls; };
+  const gain = (target - item.buyPrice) * item.qty;
+  const colour = gain >= 0 ? 'positive' : 'negative';
+  set('targetGain', target > 0 ? sign(gain) + fmtMoneyLoc(gain, 2) : '—', 'e-big ' + (target > 0 ? colour : ''));
+  const pct = target > 0 && item.buyPrice > 0 ? (target - item.buyPrice) / item.buyPrice * 100 : null;
+  set('targetGainPct', pct == null ? '' : sign(pct) + pct.toFixed(1) + '%', 'e-pct ' + colour);
+  const move = target > 0 && best ? (target - best) / best * 100 : null;
+  set('targetDistance', move == null ? '—' : sign(move) + move.toFixed(1) + '%', 'e-big');
 }
 
 function saveTarget() {
@@ -860,6 +858,7 @@ function renderPriceHistoryChart() {
 let holdings = [];
 let tradeHistory = [];
 let sortKey = 'name', sortDir = 1, currentFilter = '';
+const REFRESH_BTN_HTML = document.getElementById('refreshBtn').innerHTML; // put back after a refresh
 
 // ========================
 // VAULT PRO — FEATURE GATING (Phase 4a)
@@ -1459,18 +1458,18 @@ function checkApiStatus() {
   const key = getApiKey();
   if (!key) {
     document.getElementById('apiStatus').className = 'status-dot offline';
-    document.getElementById('apiStatusText').textContent = 'NO API KEY';
+    document.getElementById('apiStatusText').textContent = 'No API key';
     return;
   }
   window.cs2vault.fetch('https://csfloat.com/api/v1/me', { 'Authorization': key })
     .then(r => {
       const ok = r.ok;
       document.getElementById('apiStatus').className = ok ? 'status-dot' : 'status-dot offline';
-      document.getElementById('apiStatusText').textContent = ok ? 'CSFLOAT LIVE' : 'KEY INVALID';
+      document.getElementById('apiStatusText').textContent = ok ? 'CSFloat connected' : 'API key not working';
     })
     .catch(() => {
       document.getElementById('apiStatus').className = 'status-dot offline';
-      document.getElementById('apiStatusText').textContent = 'CSFLOAT OFFLINE';
+      document.getElementById('apiStatusText').textContent = 'CSFloat offline';
     });
 }
 
@@ -1652,6 +1651,18 @@ function fmtMoneyLoc(v, dp) {
   if (_displayCcy === 'JPY') dp = 0;
   const sym = curSymOf(_displayCcy);
   return (conv < 0 ? '-' : '') + sym + Math.abs(conv).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+// GBP-locked with thousands separators (Trade History table)
+function fmtGBPLoc(v, dp) {
+  if (v == null || isNaN(v)) return '—';
+  if (dp == null) dp = 2;
+  return (v < 0 ? '-' : '') + '£' + Math.abs(Number(v)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+// '2026-12-24' -> '24 Dec 2026' for display. Anything else is returned as is.
+function fmtDay(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  const mon = m && ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m[2] - 1];
+  return mon ? Number(m[3]) + ' ' + mon + ' ' + m[1] : (iso || '—');
 }
 // Convert an amount entered in `ccy` on `date` to base GBP. Returns { base, fxRate } or null on FX failure.
 async function toBaseGBP(amount, ccy, date) {
@@ -1987,7 +1998,7 @@ function updateRefreshScopeLabel() {
   if (scoped.length === total) { el.textContent = ''; return; }
   const filterEl = document.getElementById('filterType');
   const label = filterEl.options[filterEl.selectedIndex].text.replace('↳ ','');
-  el.textContent = `↻ will refresh ${scoped.length} of ${total} items (${label})`;
+  el.textContent = `Refreshes ${scoped.length} of ${total} items (${label})`;
 }
 
 // ========================
@@ -2149,7 +2160,7 @@ async function runAutoRefresh() {
   } finally {
     _refreshBusy = false;
     flushPriceLogBatch();
-    if (btn) { btn.innerHTML = '\u21bb Refresh Prices'; btn.disabled = origDisabled; }
+    if (btn) { btn.innerHTML = REFRESH_BTN_HTML; btn.disabled = origDisabled; }
   }
   if (updated > 0) {
     updateStats();
@@ -2210,7 +2221,7 @@ async function refreshAllPrices() {
     _refreshBusy = false;
     saveData(holdings);
     flushPriceLogBatch();
-    btn.innerHTML = '↻ Refresh Prices';
+    btn.innerHTML = REFRESH_BTN_HTML;
     btn.disabled = false;
   }
   captureHeatmapSnapshot();
@@ -2262,7 +2273,7 @@ const PLAT_ICONS = {
 };
 
 function renderPriceColumns(item, p, ago) {
-  const fmt = v => v != null ? `${fmtMoney(Number(v), 2)}` : '—';
+  const fmt = v => v != null ? `${fmtMoneyLoc(Number(v), 2)}` : '—';
 
   if (p.platforms) {
     const platHtml = (name) => {
@@ -2279,7 +2290,7 @@ function renderPriceColumns(item, p, ago) {
   }
 
   // Fallback for items not yet refreshed with platform data
-  return `<td class="mono priceLowest" title="Updated: ${ago}">${fmt(p.lowest)}</td><td class="mono">—</td>`;
+  return `<td class="mono r priceLowest" title="Updated: ${ago}">${fmt(p.lowest)}</td><td class="mono r">—</td>`;
 }
 
 // ========================
@@ -2361,22 +2372,26 @@ function renderHoldings() {
     return sortDir * ((av || 0) - (bv || 0));
   });
 
+  document.querySelectorAll('#holdingsTable th[data-key]').forEach(th => {
+    if (th.dataset.key === sortKey) th.dataset.dir = sortDir; else delete th.dataset.dir;
+  });
+  closeRowMenu();
   empty.style.display = filtered.length ? 'none' : 'block';
   const listings = loadListings();
   tbody.innerHTML = filtered.map(item => {
     const listed = sellListings.listedQty(listings, item.id);
     const p = item.prices || {};
-    const fmt = v => v != null ? `${fmtMoney(Number(v), 2)}` : '<span class="price-loading">—</span>';
     const best = getBestPrice(item);
     const pnl = best != null ? (best - item.buyPrice) * item.qty : null;
     const pnlPct = (best != null && item.buyPrice > 0) ? ((best - item.buyPrice) / item.buyPrice * 100) : null;
     const pnlHtml = pnl != null
-      ? `<span class="pnl-pill ${pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnl >= 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(pnl), 2)}${pnlPct != null ? ` (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)` : ''}</span>`
-      : '<span class="price-loading">No price data</span>';
+      ? `<div class="gain ${pnl >= 0 ? 'positive' : 'negative'}">${pnl >= 0 ? '+' : ''}${fmtMoneyLoc(pnl, 2)}${pnlPct != null ? `<small>${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%</small>` : ''}</div>`
+      : '<span class="price-loading">No price yet</span>';
     const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : null;
-    const staleMs = p.fetchedAt ? (Date.now() - p.fetchedAt) : null;
-    const staleCls = !ago ? '' : staleMs < 3600000 ? 'fresh' : staleMs > 86400000 ? 'old' : '';
-    const refreshedHtml = ago ? `<span class="stale-badge ${staleCls}" title="${new Date(p.fetchedAt).toLocaleString()}">${ago}</span>` : '<span style="color:var(--text3);font-size:10px;">Never</span>';
+    const isOld = p.fetchedAt && Date.now() - p.fetchedAt > 86400000;
+    const refreshedHtml = ago ? `<span class="${isOld ? 'old-price' : ''}" title="${new Date(p.fetchedAt).toLocaleString()}">${ago}</span>` : 'Never';
+    const subHtml = !item.marketHash ? '<small class="warn">No market name, so no prices</small>'
+      : item.notes ? '<small>' + escHtml(item.notes.slice(0, 50)) + '</small>' : '';
     // Target price logic
     const target = item.targetPrice || null;
     let targetHtml = '';
@@ -2386,10 +2401,10 @@ function renderHoldings() {
       const hit = currentP >= target;
       const progress = Math.min(100, Math.max(0, (currentP / target) * 100));
       if (hit) {
-        targetHtml = `<div class="target-hit" title="Target ${fmtMoney(target, 2)} REACHED!">🎯 ${fmtMoney(target, 2)} ✓</div>`;
+        targetHtml = `<div class="target-hit" title="Target ${fmtMoney(target, 2)} REACHED!">Target ${fmtMoney(target, 2)} reached</div>`;
       } else {
         targetHtml = `<div class="target-progress" title="Target: ${fmtMoney(target, 2)}">
-          <span style="font-size:10px;color:var(--text3);">🎯 ${fmtMoney(target, 2)} <span style="color:var(--orange)">${pct.toFixed(1)}%</span></span>
+          <span style="font-size:13px;color:var(--text2);">Target ${fmtMoney(target, 2)} <span style="color:var(--orange)">${pct.toFixed(1)}%</span></span>
           <div style="height:3px;background:var(--border);border-radius:2px;margin-top:2px;">
             <div style="width:${progress}%;height:100%;background:var(--orange);border-radius:2px;transition:width 0.3s;"></div>
           </div>
@@ -2399,28 +2414,61 @@ function renderHoldings() {
 
     return `<tr data-id="${item.id}" ${target && best && best >= target ? 'style="border-left:3px solid var(--green);"' : ''}>
       <td class="bulk-col" style="text-align:center;"><input type="checkbox" class="bulk-cb" ${_bulkSel.has(item.id) ? 'checked' : ''} onclick="bulkToggleOne('${item.id}', this.checked)"></td>
-      <td><div class="item-name">${escHtml(item.name)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">BRIDGE</span>' : ''}${listed ? '<span class="selling-badge" title="On the Selling tab">' + listed + ' SELLING</span>' : ''}<small>${item.notes ? escHtml(item.notes.slice(0,50)) : (item.marketHash ? '🔗 Auto-price' : '⚠️ No market hash')}</small>${targetHtml}${buildSparkline(item.id)}</div></td>
+      <td><div class="item-name">${escHtml(item.name)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Selling tab">' + listed + ' selling</span>' : ''}${subHtml}${targetHtml}${buildSparkline(item.id)}</div></td>
       <td><span class="type-badge ${typeBadge[item.type]}">${typeLabels[item.type]}</span></td>
-      <td class="mono">${item.qty}</td>
-      <td class="mono">${fmtMoney(Number(item.buyPrice), 2)}</td>
-      <td class="mono">${item.buyDate || '—'}</td>
-      <td class="mono">${fmtMoney((item.buyPrice * item.qty), 2)}</td>
+      <td class="mono r">${item.qty.toLocaleString()}</td>
+      <td class="mono r">${fmtMoneyLoc(Number(item.buyPrice), 2)}</td>
+      <td class="mono r">${fmtMoneyLoc(item.buyPrice * item.qty, 2)}</td>
       ${renderPriceColumns(item, p, ago)}
-      <td>${pnlHtml}</td>
-      <td>${refreshedHtml}</td>
-      <td><div class="action-btns row-actions">
-        <button class="btn btn-secondary btn-sm" onclick="refreshSingleItem('${item.id}')" title="Refresh">↻</button>
-        <button class="btn btn-secondary btn-sm" onclick="openPriceModal('${item.id}')" title="Manual Price">£</button>
-        <button class="btn btn-secondary btn-sm" onclick="openListModal('${item.id}')" title="Note units you have listed for sale">List</button>
-        <button class="btn btn-secondary btn-sm" onclick="openSellModal('${item.id}')">✓ Sell</button>
-        <button class="btn btn-secondary btn-sm" onclick="openTopupModal('${item.id}')" title="Add more units" style="color:var(--green);">+ Add</button>
-        <button class="btn btn-secondary btn-sm" onclick="openTargetModal('${item.id}')" title="Set target price" style="color:var(--orange);">🎯</button>
-        <button class="btn btn-secondary btn-sm" onclick="openEditModal('${item.id}')">✎</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteItem('${item.id}')">✕</button>
+      <td class="r">${pnlHtml}</td>
+      <td class="soft">${fmtDay(item.buyDate)}</td>
+      <td class="soft">${refreshedHtml}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-secondary" onclick="openSellModal('${item.id}')">Sell</button>
+        <button class="btn btn-secondary" onclick="openListModal('${item.id}')" title="Note units you have listed for sale">List</button>
+        <button class="btn btn-secondary" onclick="openTopupModal('${item.id}')" title="Add more units">Add</button>
+        <button class="btn btn-secondary icon" onclick="openRowMenu(this, '${item.id}')" title="More" aria-label="More actions" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>
       </div></td>
     </tr>`;
   }).join('');
 }
+
+// Row menu on the Holdings table. One shared element, placed next to the button
+// with fixed position so the table can't cut it off.
+let _rowMenuId = null;
+function openRowMenu(btn, id) {
+  const menu = document.getElementById('rowMenu');
+  if (_rowMenuId === id) { closeRowMenu(); return; }
+  const icon = d => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+  const row = (fn, label, d, cls) => '<button role="menuitem"' + (cls ? ' class="' + cls + '"' : '') + ' onclick="closeRowMenu();' + fn + '(\'' + id + '\')">' + icon(d) + label + '</button>';
+  menu.innerHTML =
+    row('openEditModal', 'Edit', '<path d="M4 20h4L19 9l-4-4L4 16z"/>') +
+    row('openTargetModal', 'Set a target price', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>') +
+    row('refreshSingleItem', 'Refresh this price', '<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/>') +
+    row('openPriceModal', 'Enter a price by hand', '<path d="M17 6a4 4 0 0 0-7 3v7a3 3 0 0 1-3 3h11M7 13h7"/>') +
+    '<hr>' + row('deleteItem', 'Delete', '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 'danger');
+  menu.classList.add('open');
+  _rowMenuId = id;
+  const b = btn.getBoundingClientRect(), m = menu.getBoundingClientRect();
+  const below = b.bottom + 6 + m.height <= window.innerHeight;
+  menu.style.top = Math.max(8, below ? b.bottom + 6 : b.top - 6 - m.height) + 'px';
+  menu.style.left = Math.max(8, b.right - m.width) + 'px';
+}
+function closeRowMenu() {
+  _rowMenuId = null;
+  document.getElementById('rowMenu').classList.remove('open');
+}
+document.addEventListener('click', e => {
+  if (_rowMenuId && !e.target.closest('#rowMenu') && !e.target.closest('[aria-haspopup="menu"]')) closeRowMenu();
+  const more = document.getElementById('holdingsMore');
+  if (more.open && !more.contains(e.target)) more.open = false;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeRowMenu(); document.getElementById('holdingsMore').open = false; }
+});
+window.addEventListener('scroll', () => { if (_rowMenuId) closeRowMenu(); }, true);
+// Table headings stick just under the app header, whose height changes when it wraps
+new ResizeObserver(([x]) => document.documentElement.style.setProperty('--head-h', x.target.offsetHeight + 'px')).observe(document.querySelector('header'));
 
 // CSFloat takes 2% of each sale (withdrawal fees not included).
 const CSFLOAT_SALE_FEE = 0.02;
@@ -2475,17 +2523,17 @@ function updateStats() {
     realised += t.sellPrice * t.qty - fee - (t.buyPrice * t.qty);
   });
   const el = id => document.getElementById(id);
-  const signed = v => (v >= 0 ? '+' : '') + fmtMoney(v, 2);
+  const signed = v => (v >= 0 ? '+' : '') + fmtMoneyLoc(v, 2);
   const signedPct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
   const tone = v => v >= 0 ? 'positive' : 'negative';
   const unpriced = n => n ? ' · ' + n + ' unpriced' : '';
-  el('stat-invested').textContent = fmtMoney(pv.invested, 2);
-  el('stat-items').textContent = pv.items + ' item' + (pv.items !== 1 ? 's' : '');
-  el('stat-value').textContent = fmtMoney(pv.market.value, 2);
+  el('stat-invested').textContent = fmtMoneyLoc(pv.invested, 2);
+  el('stat-items').textContent = pv.items.toLocaleString() + ' item' + (pv.items !== 1 ? 's' : '');
+  el('stat-value').textContent = fmtMoneyLoc(pv.market.value, 2);
   el('stat-value-sub').textContent = 'before fees' + unpriced(pv.market.unpriced);
   el('stat-value-pnl').textContent = signed(pv.market.pnl) + ' (' + signedPct(pv.market.pnlPct) + ')';
   el('stat-value-pnl').className = 'stat-sub ' + tone(pv.market.pnl);
-  el('stat-cash').textContent = fmtMoney(pv.cash.value, 2);
+  el('stat-cash').textContent = fmtMoneyLoc(pv.cash.value, 2);
   el('stat-cash-sub').textContent = 'after 2% fee' + unpriced(pv.cash.unpriced);
   el('stat-pnl').textContent = signed(pv.cash.pnl);
   el('stat-pnl').className = 'stat-value ' + tone(pv.cash.pnl);
@@ -2495,7 +2543,7 @@ function updateStats() {
   el('stat-realised').className = 'stat-value ' + tone(realised);
   el('stat-realised-card').className = 'stat-card ' + (realised >= 0 ? 'green' : 'red');
   el('stat-trades').textContent = tradeHistory.length + ' trade' + (tradeHistory.length !== 1 ? 's' : '');
-  el('stat-fees').textContent = fmtMoney(fees, 2);
+  el('stat-fees').textContent = fmtMoneyLoc(fees, 2);
   renderAllocBar();
   renderAnalytics();
 }
@@ -2550,13 +2598,13 @@ function renderAllocBar() {
   document.getElementById('allocLegend').innerHTML = active.map(b => {
     const pct = (totals[b.key] / total) * 100;
     const dim = curFilter && curFilter !== b.filter;
-    return '<span onclick="allocFilterClick(\'' + (b.filter || '') + '\')" ' +
-      'style="display:inline-flex;align-items:center;gap:5px;font-family:\'Share Tech Mono\',monospace;font-size:10px;color:var(--text2);cursor:' + (b.filter ? 'pointer' : 'default') + ';' + (dim ? 'opacity:.35;' : '') + '">' +
-      '<span style="width:8px;height:8px;border-radius:2px;background:' + b.color + ';display:inline-block;"></span>' +
-      b.label + ' <span style="color:var(--text3)">' + pct.toFixed(1) + '% · ' + fmtMoney(totals[b.key], 0) + '</span></span>';
+    return '<span class="alloc-key" onclick="allocFilterClick(\'' + (b.filter || '') + '\')" ' +
+      'style="cursor:' + (b.filter ? 'pointer' : 'default') + ';' + (dim ? 'opacity:.4;' : '') + '">' +
+      '<i style="background:' + b.color + ';"></i>' +
+      b.label + ' <span>' + fmtMoneyLoc(totals[b.key], 0) + ' · ' + (pct < 1 ? '<1' : pct.toFixed(0)) + '%</span></span>';
   }).join('');
 
-  document.getElementById('allocFilterHint').textContent = curFilter ? 'filtered — click again to clear' : 'click to filter';
+  document.getElementById('allocFilterHint').textContent = curFilter ? 'Click again to show everything' : 'Click a type to filter';
 }
 
 function allocFilterClick(filter) {
@@ -3606,7 +3654,7 @@ async function renderCGTSummary() {
 
   const allowanceCardLabel = profile.code === 'DE' ? 'Freigrenze'
                            : profile.code === 'FI' ? 'Small-Sales Exemption (proceeds)'
-                           : allowance > 0 ? 'Allowance Used' : 'Taxable Amount';
+                           : allowance > 0 ? 'Allowance used' : 'Taxable amount';
   const ccyTag = isUK ? 'GBP' : ccy;
   // DE Freigrenze is a gains cliff; FI small-sales exemption is a PROCEEDS cliff.
   // Show whether the year has crossed the relevant threshold.
@@ -3628,55 +3676,57 @@ async function renderCGTSummary() {
   el.innerHTML = `
     <div class="cgt-summary">
       <div class="cgt-card">
-        <div class="cgt-card-label">Tax Year</div>
-        <div class="cgt-card-val" style="font-size:14px;">${cgt.taxYear}</div>
-        <div style="font-size:10px;color:var(--text3);margin-top:2px;">${profile.name} · ${cgt.tradeCount} disposal${cgt.tradeCount !== 1 ? 's' : ''}</div>
+        <div class="cgt-card-label">Tax year</div>
+        <div class="cgt-card-val">${cgt.taxYear}</div>
+        <div style="font-size:12px;color:var(--text2);margin-top:2px;">${profile.name} · ${cgt.tradeCount} disposal${cgt.tradeCount !== 1 ? 's' : ''}</div>
       </div>
       <div class="cgt-card">
-        <div class="cgt-card-label">Realised Gains</div>
+        <div class="cgt-card-label">Gains</div>
         <div class="cgt-card-val" style="color:var(--green);">+${f(gainsTax, 2)}</div>
       </div>
       <div class="cgt-card">
-        <div class="cgt-card-label">Realised Losses</div>
+        <div class="cgt-card-label">Losses</div>
         <div class="cgt-card-val" style="color:var(--red);">-${f(lossesTax, 2)}</div>
       </div>
       <div class="cgt-card">
-        <div class="cgt-card-label">Net Gain</div>
+        <div class="cgt-card-label">Net gain</div>
         <div class="cgt-card-val" style="color:${netTax >= 0 ? 'var(--green)' : 'var(--red)'};">${netTax >= 0 ? '+' : ''}${f(netTax, 2)}</div>
-        ${profile.code === 'CA' ? `<div style="font-size:9px;color:var(--text3);margin-top:2px;">50% inclusion applied to taxable</div>` : ''}
+        ${profile.code === 'CA' ? `<div style="font-size:12px;color:var(--text2);margin-top:2px;">50% inclusion applied to taxable</div>` : ''}
       </div>
       <div class="cgt-card">
         <div class="cgt-card-label">${allowanceCardLabel}</div>
         <div style="display:flex;align-items:center;gap:6px;">
-          <div class="cgt-card-val" style="font-size:14px;">${allowance > 0 ? f(allowanceUsedTax, 0) + ' / ' + fmtTaxCcy(allowance, ccy, 0) : f(taxableGainTax, 0)}</div>
-          <span class="plat-badge plat-badge-cf" style="font-size:8px;">${ccyTag}</span>
+          <div class="cgt-card-val">${allowance > 0 ? f(allowanceUsedTax, 0) + ' / ' + fmtTaxCcy(allowance, ccy, 0) : f(taxableGainTax, 0)}</div>
+          ${isUK ? '' : '<span class="plat-badge plat-badge-cf">' + ccyTag + '</span>'}
         </div>
         ${allowance > 0 ? `<div class="cgt-allowance-bar"><div class="cgt-allowance-fill" style="width:${allowancePct}%;background:${barColor};"></div></div>` : ''}
-        ${cliffNote ? `<div style="font-size:8px;margin-top:3px;">${cliffNote}</div>` : ''}
+        ${cliffNote ? `<div style="font-size:12px;margin-top:3px;">${cliffNote}</div>` : ''}
         ${steamDiffers ? `
         <div style="display:flex;align-items:center;gap:6px;margin-top:8px;">
-          <div class="cgt-card-val" style="font-size:13px;color:var(--text2);">${fmtGBP(incl.allowanceUsed, 0)} / £${(profile.allowance||0).toLocaleString()}</div>
-          <span class="plat-badge plat-badge-stm" style="font-size:8px;">incl. Steam</span>
+          <div class="cgt-card-val" style="color:var(--text2);">${fmtGBP(incl.allowanceUsed, 0)} / £${(profile.allowance||0).toLocaleString()}</div>
+          <span class="plat-badge plat-badge-stm" style="font-size:12px;">incl. Steam</span>
         </div>
         <div class="cgt-allowance-bar" style="opacity:.55;"><div class="cgt-allowance-fill" style="width:${incl.allowancePct}%;background:${inclBarColor};"></div></div>
-        <div style="font-size:8px;color:var(--text3);margin-top:3px;">hypothetical if Steam sales counted (${incl.tradeCount} disposals)</div>
+        <div style="font-size:12px;color:var(--text2);margin-top:3px;">hypothetical if Steam sales counted (${incl.tradeCount} disposals)</div>
         ` : ''}
       </div>
       <div class="cgt-card">
-        <div class="cgt-card-label">Est. Tax Owed</div>
+        <div class="cgt-card-label">Estimated tax</div>
         <div class="cgt-card-val" style="color:${taxableGainTax > 0 ? 'var(--red)' : 'var(--green)'};">${taxableGainTax > 0 ? f(taxBasicTax, 2) + ' – ' + f(taxHigherTax, 2) : f(0, 2)}</div>
-        <div style="font-size:9px;color:var(--text3);margin-top:2px;">${taxableGainTax > 0 ? _rateBandLabel(profile) : (allowance > 0 ? 'Within allowance' : 'No taxable gain')}</div>
-        ${steamDiffers && incl.taxableGain > 0 ? `<div style="font-size:8px;color:var(--text3);margin-top:4px;">incl. Steam: ${fmtGBP(incl.taxBasic, 2)} – ${fmtGBP(incl.taxHigher, 2)}</div>` : ''}
+        <div style="font-size:12px;color:var(--text2);margin-top:2px;">${taxableGainTax > 0 ? _rateBandLabel(profile) : (allowance > 0 ? 'Within allowance' : 'No taxable gain')}</div>
+        ${steamDiffers && incl.taxableGain > 0 ? `<div style="font-size:12px;color:var(--text2);margin-top:4px;">incl. Steam: ${fmtGBP(incl.taxBasic, 2)} – ${fmtGBP(incl.taxHigher, 2)}</div>` : ''}
       </div>
     </div>
-    <div style="font-size:10px;color:var(--text3);margin-top:8px;font-family:'Share Tech Mono',monospace;text-align:center;">
-      Cost basis: ${costBasisMethodLabel(cgt.method)}${cgt.method === 'pooling' && isUK ? ' · same-day + 30-day rules applied' : ''}${!isUK ? ' · figures in ' + ccy + ' at transaction-date FX' : ''}<br>
-      ${usBreakdown ? _usBucketChips(cgt, f) : ''}
-      ${exemptCount > 0 ? `<span style="color:var(--green);">${exemptCount} disposal${exemptCount !== 1 ? 's' : ''} exempt (held &gt; 1 year)</span> · ` : ''}
-      ${flagged > 0 ? `<span style="color:var(--accent);">⚠ ${flagged} disposal${flagged !== 1 ? 's' : ''} with unknown acquisition date (treated conservatively)</span><br>` : ''}
-      ${fxIncomplete ? `<span style="color:var(--accent);">⚠ Some FX rates unavailable — totals may be incomplete</span><br>` : ''}
-      ${profile.knownLimits ? `<span style="color:var(--text3);">ⓘ Known limit: ${profile.knownLimits}</span><br>` : ''}
-      ⚠ ${profile.disclaimer}
+    <div class="cgt-foot">
+      Estimate only, not tax advice. Cost basis: ${costBasisMethodLabel(cgt.method)}${cgt.method === 'pooling' && isUK ? ', with same-day and 30-day rules' : ''}${!isUK ? '. Figures in ' + ccy + ' at the exchange rate on each trade date' : ''}.
+      ${usBreakdown ? '<div>' + _usBucketChips(cgt, f) + '</div>' : ''}
+      ${exemptCount > 0 ? `<div style="color:var(--green);">${exemptCount} disposal${exemptCount !== 1 ? 's' : ''} exempt (held over 1 year)</div>` : ''}
+      ${flagged > 0 ? `<div style="color:var(--accent);">${flagged} disposal${flagged !== 1 ? 's' : ''} with no purchase date (treated conservatively)</div>` : ''}
+      ${fxIncomplete ? `<div style="color:var(--accent);">Some exchange rates are unavailable, so totals may be incomplete</div>` : ''}
+      <details><summary>How this is worked out</summary>
+        ${profile.knownLimits ? `<p>Known limit: ${profile.knownLimits}</p>` : ''}
+        <p>${profile.disclaimer}</p>
+      </details>
     </div>
     ${_cgtPlannerStrip(cgt, netTax, f)}`;
 }
@@ -3759,7 +3809,7 @@ function _usBucketChips(cgt, f) {
     if (gt == null) return;
     if (d.classification.bucket === 'long') longNet += gt; else shortNet += gt;
   });
-  return `<span style="color:var(--text2);">Long-term net: ${f(longNet, 2)} · Short-term net: ${f(shortNet, 2)}</span> · `;
+  return `<span style="color:var(--text2);">Long-term net: ${f(longNet, 2)} · Short-term net: ${f(shortNet, 2)}</span>`;
 }
 
 // ========================
@@ -4168,7 +4218,7 @@ function renderHistoryTable() {
   let barHtml = '<div class="hchip-group">' + chip('plat', 'all', 'All');
   ['csfloat', 'steam', 'skinport', 'custom'].forEach(p => { if (platsPresent[p]) barHtml += chip('plat', p, platLabel[p]); });
   barHtml += '</div>';
-  barHtml += '<div class="hchip-group">' + chip('tax', 'all', 'All') + chip('tax', 'yes', '✓ ' + taxLabel) + chip('tax', 'no', '✕ not ' + taxLabel) + '</div>';
+  barHtml += '<div class="hchip-group">' + chip('tax', 'all', 'All') + chip('tax', 'yes', 'Counts for ' + (taxLabel === 'CGT' ? 'CGT' : 'tax')) + chip('tax', 'no', 'Doesn\'t count') + '</div>';
   barHtml += '<div class="hchip-group"><select class="hist-year" onchange="setHistFilter(\'year\', this.value)">' +
     '<option value="all"' + (histFilter.year === 'all' ? ' selected' : '') + '>All tax years</option>' +
     years.map(y => '<option value="' + escHtml(y) + '"' + (histFilter.year === y ? ' selected' : '') + '>' + escHtml(y) + '</option>').join('') +
@@ -4183,12 +4233,12 @@ function renderHistoryTable() {
   const th = (key, label, align) => {
     const on = histSort.key === key;
     return '<th class="' + (align === 'r' ? 'hist-r' : '') + (on ? ' hist-sorted' : '') + '" onclick="sortHistory(\'' + key + '\')">' +
-      label + '<span class="hist-arrow">' + (on ? (histSort.dir > 0 ? '▲' : '▼') : '↕') + '</span></th>';
+      label + (on ? '<span class="hist-arrow">' + (histSort.dir > 0 ? '▲' : '▼') + '</span>' : '') + '</th>';
   };
   let html = '<div class="table-wrap hist-wrap"><table class="hist-table"><thead><tr>' +
-    th('sellDate', 'Date') + th('name', 'Item') + th('qty', 'Qty', 'r') + th('plat', 'Platform') + '<th>Tax</th>' +
-    th('buyPrice', 'Buy', 'r') + th('sellPrice', 'Sell', 'r') + th('fee', 'Fee', 'r') + th('netRealised', 'Realised', 'r') +
-    th('net', 'Net profit', 'r') + th('pct', 'Net %', 'r') + '<th></th>' +
+    th('sellDate', 'Date') + th('name', 'Item') + th('qty', 'Quantity', 'r') + th('plat', 'Platform') + '<th>Tax</th>' +
+    th('buyPrice', 'Buy', 'r') + th('sellPrice', 'Sell', 'r') + th('fee', 'Fee', 'r') + th('netRealised', 'Received', 'r') +
+    th('net', 'Profit', 'r') + th('pct', 'Profit %', 'r') + '<th></th>' +
     '</tr></thead><tbody>';
 
   if (!rows.length) {
@@ -4200,33 +4250,33 @@ function renderHistoryTable() {
     tCost += r.cost; tGross += r.gross; tFee += r.fee; tReal += r.netRealised; tNet += r.net;
     const platHtml = '<span class="plat-badge ' + (platBadgeClass[r.plat] || 'plat-badge-cf') + '">' + (platLabel[r.plat] || escHtml(r.plat)) + '</span>';
     const taxHtml = r.counts
-      ? '<span class="cgt-tag cgt-tag-yes" style="margin-left:0" title="Counts as a taxable disposal (' + escHtml(profile.name) + ')">✓ ' + taxLabel + '</span>'
-      : '<span class="cgt-tag cgt-tag-no" style="margin-left:0" title="Excluded (Steam Wallet sale — legacy UK position, see Settings)">✕ not ' + taxLabel + '</span>';
+      ? '<span class="cgt-tag cgt-tag-yes" style="margin-left:0" title="Counts as a taxable disposal (' + escHtml(profile.name) + ')">' + (taxLabel === 'CGT' ? 'CGT' : 'Taxable') + '</span>'
+      : '<span class="cgt-tag cgt-tag-no" style="margin-left:0" title="Excluded (Steam Wallet sale — legacy UK position, see Settings)">Not counted</span>';
     let dateHtml;
     if (_histDateEditing && t.id === _histDateEditing) {
       dateHtml = '<input type="date" class="hist-date-input" value="' + escHtml(t.sellDate || '') + '" ' +
         'onchange="commitTradeDate(\'' + t.id + '\', this.value)" onblur="cancelTradeDate()" onkeydown="if(event.key===\'Escape\')cancelTradeDate()">';
     } else if (r.dated) {
-      dateHtml = '<span class="hist-date" title="Click to change" onclick="editTradeDate(\'' + t.id + '\')">' + escHtml(t.sellDate) + '</span>';
+      dateHtml = '<span class="hist-date" title="Click to change" onclick="editTradeDate(\'' + t.id + '\')">' + fmtDay(t.sellDate) + '</span>';
     } else {
       dateHtml = t.id
-        ? '<span class="nodate-tag" title="No sale date — can\'t be placed in a tax year. Click to set." onclick="editTradeDate(\'' + t.id + '\')">no date</span>'
-        : '<span class="nodate-tag" style="cursor:default">no date</span>';
+        ? '<span class="nodate-tag" title="No sale date — can\'t be placed in a tax year. Click to set." onclick="editTradeDate(\'' + t.id + '\')">No date</span>'
+        : '<span class="nodate-tag" style="cursor:default">No date</span>';
     }
     const netCls = r.net >= 0 ? 'positive' : 'negative';
     html += '<tr>' +
       '<td class="hist-mono">' + dateHtml + '</td>' +
-      '<td class="hist-name">' + escHtml(t.name) + (t.bridge ? '<span class="bridge-badge" title="Bought with Steam balance — its loss/gain offsets the Steam sale that funded it">BRIDGE</span>' : '') + '</td>' +
-      '<td class="hist-mono hist-r">' + r.qty + '</td>' +
+      '<td class="hist-name">' + escHtml(t.name) + (t.bridge ? '<span class="bridge-badge" title="Bought with Steam balance — its loss/gain offsets the Steam sale that funded it">Bridge</span>' : '') + '</td>' +
+      '<td class="hist-mono hist-r">' + r.qty.toLocaleString() + '</td>' +
       '<td>' + platHtml + '</td>' +
       '<td>' + taxHtml + '</td>' +
-      '<td class="hist-mono hist-r">' + fmtGBP(Number(t.buyPrice), 2) + '</td>' +
-      '<td class="hist-mono hist-r">' + fmtGBP(Number(t.sellPrice), 2) + '</td>' +
-      '<td class="hist-mono hist-r negative">-' + fmtGBP(r.fee, 2) + '<span class="hist-sub">' + fmtPct(r.feePct) + '</span></td>' +
-      '<td class="hist-mono hist-r">' + fmtGBP(r.netRealised, 2) + '</td>' +
-      '<td class="hist-mono hist-r ' + netCls + '">' + (r.net >= 0 ? '+' : '') + fmtGBP(r.net, 2) + '</td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(Number(t.buyPrice), 2) + '</td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(Number(t.sellPrice), 2) + '</td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(r.fee, 2) + '<span class="hist-sub">' + fmtPct(r.feePct) + '</span></td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(r.netRealised, 2) + '</td>' +
+      '<td class="hist-mono hist-r ' + netCls + '">' + (r.net >= 0 ? '+' : '') + fmtGBPLoc(r.net, 2) + '</td>' +
       '<td class="hist-mono hist-r ' + (r.pct == null ? '' : netCls) + '">' + (r.pct == null ? '—' : (r.pct >= 0 ? '+' : '') + fmtPct(r.pct)) + '</td>' +
-      '<td class="hist-r">' + (t.id ? '<button class="btn btn-danger btn-sm" title="Delete this trade" onclick="deleteTrade(\'' + t.id + '\')">✕</button>' : '') + '</td>' +
+      '<td class="hist-r">' + (t.id ? '<button class="btn icon" title="Delete this trade" aria-label="Delete this trade" onclick="deleteTrade(\'' + t.id + '\')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>' : '') + '</td>' +
       '</tr>';
   });
   html += '</tbody>';
@@ -4237,11 +4287,11 @@ function renderHistoryTable() {
     const tNetCls = tNet >= 0 ? 'positive' : 'negative';
     html += '<tfoot><tr class="hist-foot">' +
       '<td colspan="5" class="hist-mono">' + rows.length + ' trade' + (rows.length === 1 ? '' : 's') + (anyFilter ? ' shown' : '') + '</td>' +
-      '<td class="hist-mono hist-r">' + fmtGBP(tCost, 2) + '<span class="hist-sub">cost</span></td>' +
-      '<td class="hist-mono hist-r">' + fmtGBP(tGross, 2) + '<span class="hist-sub">gross</span></td>' +
-      '<td class="hist-mono hist-r negative">-' + fmtGBP(tFee, 2) + '<span class="hist-sub">' + fmtPct(tFeePct) + ' eff.</span></td>' +
-      '<td class="hist-mono hist-r">' + fmtGBP(tReal, 2) + '</td>' +
-      '<td class="hist-mono hist-r ' + tNetCls + '">' + (tNet >= 0 ? '+' : '') + fmtGBP(tNet, 2) + '</td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(tCost, 2) + '<span class="hist-sub">cost</span></td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(tGross, 2) + '<span class="hist-sub">sales</span></td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(tFee, 2) + '<span class="hist-sub">' + fmtPct(tFeePct) + ' of sales</span></td>' +
+      '<td class="hist-mono hist-r">' + fmtGBPLoc(tReal, 2) + '</td>' +
+      '<td class="hist-mono hist-r ' + tNetCls + '">' + (tNet >= 0 ? '+' : '') + fmtGBPLoc(tNet, 2) + '</td>' +
       '<td class="hist-mono hist-r ' + (tPct == null ? '' : tNetCls) + '">' + (tPct == null ? '—' : (tPct >= 0 ? '+' : '') + fmtPct(tPct)) + '</td>' +
       '<td></td></tr></tfoot>';
   }
@@ -4736,7 +4786,7 @@ function toggleBulkMode(force) {
   if (btn) {
     btn.classList.toggle('btn-primary', _bulkMode);
     btn.classList.toggle('btn-secondary', !_bulkMode);
-    btn.textContent = _bulkMode ? '✕ Done' : '☑ Select';
+    btn.textContent = _bulkMode ? 'Done' : 'Select';
   }
   if (!_bulkMode) bulkClearSelection();
 }
@@ -5057,7 +5107,7 @@ function saveListings(d) { window._storeSet(LISTINGS_KEY, JSON.stringify(d)); }
 function renderListings() {
   const body = document.getElementById('listingsBody');
   const listings = loadListings();
-  const money = (v, ccy) => curSymOf(ccy) + v.toFixed(2);
+  const money = (v, ccy) => curSymOf(ccy) + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const totals = {};
   body.innerHTML = listings.map(l => {
     const item = holdings.find(h => h.id === l.holdingId);
@@ -5066,25 +5116,31 @@ function renderListings() {
     const listed = sellListings.listedQty(listings, l.holdingId);
     const warn = !item ? 'No longer in Holdings'
       : listed > item.qty ? 'You have ' + item.qty + ' but ' + listed + ' listed' : '';
+    const rate = previewRate(l.currency, renderListings);
+    const cost = item ? item.buyPrice * l.qty : 0;
+    const profit = item && rate ? each * l.qty * rate - cost : null;
+    const profitHtml = profit == null ? '—' : '<div class="gain ' + (profit >= 0 ? 'positive' : 'negative') + '">' + (profit >= 0 ? '+' : '') + fmtGBPLoc(profit) +
+      (cost > 0 ? '<small>' + (profit >= 0 ? '+' : '') + (profit / cost * 100).toFixed(1) + '%</small>' : '') + '</div>';
+    const plat = { csfloat: 'plat-badge-cf', steam: 'plat-badge-stm' }[l.platform] || 'plat-badge-custom';
     return '<tr><td><div class="item-name">' + escHtml(item ? item.name : l.name) +
-      (warn ? '<small style="color:var(--gold);">⚠ ' + warn + '</small>' : '') + '</div></td>' +
-      '<td>' + PLATFORM_NAMES[l.platform] + '</td>' +
-      '<td class="mono">' + l.qty + '</td>' +
-      '<td class="mono">' + money(l.price, l.currency) + '</td>' +
-      '<td class="mono">' + money(each, l.currency) + '</td>' +
-      '<td class="mono">' + money(each * l.qty, l.currency) + '</td>' +
-      '<td class="mono">' + l.date + '</td>' +
+      (warn ? '<small class="warn">' + warn + '</small>' : '') + '</div></td>' +
+      '<td><span class="plat-badge ' + plat + '">' + (l.platform === 'custom' ? 'Other' : PLATFORM_NAMES[l.platform]) + '</span></td>' +
+      '<td class="mono r">' + l.qty.toLocaleString() + '</td>' +
+      '<td class="mono r">' + money(l.price, l.currency) + '</td>' +
+      '<td class="mono r">' + money(each, l.currency) + '</td>' +
+      '<td class="mono r">' + money(each * l.qty, l.currency) + '</td>' +
+      '<td class="r">' + profitHtml + '</td>' +
+      '<td class="soft">' + fmtDay(l.date) + '</td>' +
       '<td><div class="action-btns">' +
-        (item ? '<button class="btn btn-primary btn-sm" onclick="openSoldModal(\'' + l.id + '\')">✓ Sold</button>' +
-          '<button class="btn btn-secondary btn-sm" onclick="openListModal(\'' + l.holdingId + '\',\'' + l.id + '\')">✎ Edit</button>' : '') +
-        '<button class="btn btn-danger btn-sm" onclick="removeListing(\'' + l.id + '\')" title="Take off the Selling tab">✕</button>' +
+        (item ? '<button class="btn btn-primary" onclick="openSoldModal(\'' + l.id + '\')">Sold</button>' +
+          '<button class="btn btn-secondary" onclick="openListModal(\'' + l.holdingId + '\',\'' + l.id + '\')">Edit</button>' : '') +
+        '<button class="btn icon bin" onclick="removeListing(\'' + l.id + '\')" title="Take off the Selling tab" aria-label="Take off the Selling tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>' +
       '</div></td></tr>';
   }).join('');
   document.getElementById('listingsTable').style.display = listings.length ? '' : 'none';
   document.getElementById('listingsEmpty').style.display = listings.length ? 'none' : 'block';
-  document.getElementById('listingsTotal').textContent = listings.length
-    ? 'If it all sells you get ' + Object.keys(totals).map(c => money(totals[c], c)).join(' + ') + ' after fees'
-    : '';
+  document.getElementById('listingsHead').style.display = listings.length ? '' : 'none';
+  document.getElementById('listingsTotal').textContent = Object.keys(totals).map(c => money(totals[c], c)).join(' + ');
 }
 
 // --- List / edit ---
@@ -5287,6 +5343,7 @@ function openPriceModal(id) {
   if (!item) return;
   const p = item.prices || {};
   document.getElementById('priceItemId').value = id;
+  document.getElementById('priceItemName').textContent = item.name;
   document.getElementById('priceLowest').value = p.lowest || '';
   document.getElementById('priceLastSold').value = p.lastSold || '';
   document.getElementById('priceAvg7d').value = p.avg7d || '';
@@ -6165,28 +6222,30 @@ let skins = [];
 function renderSkins() {
   const tbody = document.getElementById('skinsBody');
   if (!tbody) return;
-  const fmt = v => v != null ? `${fmtMoney(Number(v), 2)}` : '<span class="price-loading">—</span>';
+  document.getElementById('skinsTable').style.display = skins.length ? '' : 'none';
+  document.getElementById('skinsEmpty').style.display = skins.length ? 'none' : 'block';
   tbody.innerHTML = skins.map(item => {
     const p = item.prices || {};
     const best = getBestPrice(item);
     const pnl = best != null ? (best - item.buyPrice) * item.qty : null;
     const pnlPct = (best != null && item.buyPrice > 0) ? ((best - item.buyPrice) / item.buyPrice * 100) : null;
     const pnlHtml = pnl != null
-      ? `<span class="pnl-pill ${pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnl >= 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(pnl), 2)}${pnlPct != null ? ` (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)` : ''}</span>`
-      : '<span class="price-loading">—</span>';
+      ? `<div class="gain ${pnl >= 0 ? 'positive' : 'negative'}">${pnl >= 0 ? '+' : ''}${fmtMoneyLoc(pnl, 2)}${pnlPct != null ? `<small>${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%</small>` : ''}</div>`
+      : '<span class="price-loading">No price yet</span>';
     const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : 'Never';
     return `<tr data-id="${item.id}">
-      <td><div class="item-name">${escHtml(item.name)}<small>${item.marketHash}</small></div></td>
-      <td class="mono">${item.qty}</td>
-      <td class="mono">${fmtMoney(Number(item.buyPrice), 2)}</td>
-      <td class="mono">${fmtMoney((item.buyPrice * item.qty), 2)}</td>
+      <td><div class="item-name">${escHtml(item.name)}${item.marketHash ? '' : '<small class="warn">No market name, so no prices</small>'}</div></td>
+      <td class="mono r">${item.qty.toLocaleString()}</td>
+      <td class="mono r">${fmtMoneyLoc(Number(item.buyPrice), 2)}</td>
+      <td class="mono r">${fmtMoneyLoc(item.buyPrice * item.qty, 2)}</td>
       ${renderPriceColumns(item, p, ago)}
-      <td>${pnlHtml}</td>
-      <td><div class="action-btns row-actions">
-        <button class="btn btn-secondary btn-sm" onclick="refreshSingleSkin('${item.id}')">↻</button>
-        <button class="btn btn-secondary btn-sm" onclick="openEditSkinModal('${item.id}')">Edit</button>
-        <button class="btn btn-secondary btn-sm" onclick="openSellSkinModal('${item.id}')">✓ Sell</button>
-        <button class="btn btn-secondary btn-sm" onclick="deleteSkin('${item.id}')">✕</button>
+      <td class="r">${pnlHtml}</td>
+      <td class="soft">${ago}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-secondary" onclick="openSellSkinModal('${item.id}')">Sell</button>
+        <button class="btn btn-secondary" onclick="openEditSkinModal('${item.id}')">Edit</button>
+        <button class="btn btn-secondary icon" onclick="refreshSingleSkin('${item.id}')" title="Refresh this price" aria-label="Refresh this price"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg></button>
+        <button class="btn icon bin" onclick="deleteSkin('${item.id}')" title="Delete" aria-label="Delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       </div></td>
     </tr>`;
   }).join('');
@@ -6215,6 +6274,7 @@ function mergeSkinPrices(skin, prices, deferSave) {
 async function refreshSkinPrices() {
   if (_refreshBusy) { toast('A refresh is already running', 'info'); return; }
   const btn = document.getElementById('refreshSkinsBtn');
+  const btnHtml = btn.innerHTML;
   const status = document.getElementById('skinsStatus');
 
   // Staleness skip — same rule as holdings: <30 min old is skipped, unless everything is fresh
@@ -6237,11 +6297,11 @@ async function refreshSkinPrices() {
     _refreshBusy = false;
     saveSkins(skins);
     flushPriceLogBatch();
-    btn.innerHTML = '↻ Refresh Skin Prices';
+    btn.innerHTML = btnHtml;
     btn.disabled = false;
   }
   const skipNote = skippedFresh > 0 ? `, ${skippedFresh} skipped (<30m fresh)` : '';
-  status.textContent = `Last updated: just now — ${res.updated} updated, ${res.failed + res.noHash} failed${skipNote}`;
+  status.textContent = `Just refreshed: ${res.updated} updated, ${res.failed + res.noHash} failed${skipNote}`;
   if (res.updated > 0) toast(`Skins updated: ${res.updated}`, 'success');
 }
 
@@ -6422,7 +6482,7 @@ let lastPriceSnapshot = {};
 function toggleHeatmap() {
   heatmapVisible = !heatmapVisible;
   document.getElementById('heatmapWrap').style.display = heatmapVisible ? 'block' : 'none';
-  document.getElementById('heatmapToggleBtn').textContent = heatmapVisible ? '⊞ Hide Heatmap' : '⊞ Show Heatmap';
+  document.getElementById('heatmapToggleBtn').textContent = heatmapVisible ? 'Hide heatmap' : 'Show heatmap';
   if (heatmapVisible) renderHeatmap();
 }
 
@@ -6465,6 +6525,7 @@ function openAddWatchModal() {
   ['watchName','watchHash','watchNotes'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('watchTarget').value = '';
   openModal('watchModal');
+  document.getElementById('watchName').focus();
 }
 
 function saveWatchItem() {
@@ -6498,31 +6559,24 @@ async function refreshWatchlistPrices() {
 
 function renderWatchlist() {
   const list = loadWatchlist();
-  const empty = document.getElementById('watchlistEmpty');
-  const container = document.getElementById('watchlistList');
-  if (!container) return;
-  if (!list.length) { if (empty) empty.style.display = 'block'; container.innerHTML = ''; return; }
-  if (empty) empty.style.display = 'none';
-  container.innerHTML = list.map(item => {
+  document.getElementById('watchTable').style.display = list.length ? '' : 'none';
+  document.getElementById('watchlistEmpty').style.display = list.length ? 'none' : 'block';
+  document.getElementById('watchlistList').innerHTML = list.map(item => {
     const p = item.prices || {};
     const price = p.lowest || p.lastSold || p.avg7d || null;
-    const isAlert = item.targetPrice && price != null && price <= item.targetPrice;
-    const priceHtml = price ? `${fmtMoney(price, 2)}` : '<span style="color:var(--text3);">No price</span>';
-    const targetHtml = item.targetPrice ? `<span style="font-size:11px;color:var(--text3);">Target: ${fmtMoney(item.targetPrice, 2)}</span>` : '';
-    const alertHtml = isAlert ? `<span style="color:var(--green);font-size:11px;font-weight:700;"> ✓ BELOW TARGET!</span>` : '';
-    const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : 'Never fetched';
-    return `<div class="watchlist-card" style="${isAlert ? 'border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.04);' : ''}">
-      <div>
-        <div style="font-weight:600;font-size:13px;">${escHtml(item.name)}</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:3px;">${item.marketHash || 'No market hash'} ${item.notes ? '· ' + escHtml(item.notes) : ''}</div>
-      </div>
-      <div style="text-align:right;">${targetHtml}${alertHtml}<div style="font-size:10px;color:var(--text3);margin-top:2px;">${ago}</div></div>
-      <div style="text-align:right;"><div style="font-family:'Share Tech Mono',monospace;font-size:15px;font-weight:700;">${priceHtml}</div><div style="font-size:10px;color:var(--text3);">lowest listed</div></div>
-      <div style="display:flex;gap:6px;">
-        <button class="btn btn-secondary btn-sm" onclick="refreshWatchSingle('${item.id}')">↻</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteWatchItem('${item.id}')">✕</button>
-      </div>
-    </div>`;
+    const reached = item.targetPrice && price != null && price <= item.targetPrice;
+    const sub = !item.marketHash ? '<small class="warn">No market name, so no prices</small>' : item.notes ? '<small>' + escHtml(item.notes) + '</small>' : '';
+    return `<tr>
+      <td><div class="item-name">${escHtml(item.name)}${sub}</div></td>
+      <td class="mono r">${price ? fmtMoneyLoc(price, 2) : '<span class="price-loading">No price yet</span>'}</td>
+      <td class="mono r">${item.targetPrice ? fmtMoneyLoc(item.targetPrice, 2) : '—'}</td>
+      <td>${reached ? '<span class="reached">At your price</span>' : ''}</td>
+      <td class="soft">${p.fetchedAt ? timeAgo(p.fetchedAt) : 'Never'}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-secondary icon" onclick="refreshWatchSingle('${item.id}')" title="Refresh this price" aria-label="Refresh this price"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg></button>
+        <button class="btn icon bin" onclick="deleteWatchItem('${item.id}')" title="Remove" aria-label="Remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </div></td>
+    </tr>`;
   }).join('');
 }
 
@@ -6940,6 +6994,9 @@ function initSteamAutocomplete() {
   // Holdings add/edit modal — both the name and hash fields search
   attachSteamAutocomplete('itemName',       { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
   attachSteamAutocomplete('itemMarketHash', { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
+  // Watchlist and price alerts
+  attachSteamAutocomplete('watchName', { nameInputId: 'watchName', hashInputId: 'watchHash' });
+  attachSteamAutocomplete('alertName', { nameInputId: 'alertName', hashInputId: 'alertHash' });
   // Play skin modal
   attachSteamAutocomplete('skinName',       { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin', onSelect: onPicked('skin') });
   attachSteamAutocomplete('skinMarketHash', { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin', onSelect: onPicked('skin') });
@@ -7344,7 +7401,7 @@ function saveAlerts(d) { window._storeSet(ALERTS_KEY, JSON.stringify(d)); }
 
 function openAddAlertModal() {
   const sel = document.getElementById('alertItemSel');
-  if (sel) sel.innerHTML = '<option value="">— select a holding —</option>' +
+  if (sel) sel.innerHTML = '<option value="">Choose an item</option>' +
     holdings.map(h => `<option value="${h.id}">${escHtml(h.name)}</option>`).join('');
   ['alertName','alertHash','alertNote'].forEach(id => { const el = document.getElementById(id); if(el) el.value=''; });
   const t = document.getElementById('alertTarget'); if(t) t.value='';
@@ -7406,7 +7463,7 @@ function checkAlertsAgainstHoldings() {
   });
   saveAlerts(alerts);
   if (hits > 0) toast(`🔔 ${hits} price alert${hits>1?'s':''} triggered!`, 'success');
-  window.cs2vault.notify('CS2 Vault — Price Alert', `${hits} price target${hits>1?'s':''} hit! Open the app to review.`);
+  if (hits > 0) window.cs2vault.notify('CS2 Vault — Price Alert', `${hits} price target${hits>1?'s':''} hit! Open the app to review.`);
   if (document.getElementById('tab-watchlist')?.classList.contains('active')) renderAlerts();
 }
 
@@ -7439,56 +7496,27 @@ async function refreshAlertPrices() {
 
 function renderAlerts() {
   const alerts = loadAlerts();
-  const container = document.getElementById('alertsList');
-  const empty     = document.getElementById('alertsEmpty');
-  const banner    = document.getElementById('alertsTriggeredBanner');
-  const summary   = document.getElementById('alertsSummary');
-  if (!container) return;
-  if (!alerts.length) {
-    if (empty)   empty.style.display   = 'block';
-    if (banner)  banner.style.display  = 'none';
-    container.innerHTML = '';
-    if (summary) summary.innerHTML = '';
-    return;
-  }
-  if (empty) empty.style.display = 'none';
-  const triggered = alerts.filter(a => a.triggered);
-  if (banner) {
-    banner.style.display = triggered.length ? 'flex' : 'none';
-    const txt = document.getElementById('alertsBannerText');
-    if (txt) txt.textContent = triggered.map(a =>
-      `${a.name} ${a.direction==='below'?'dropped below':'rose above'} ${fmtMoney(a.targetPrice, 3)}`).join(' · ');
-  }
-  if (summary) summary.innerHTML =
-    `<div class="alert-chip"><span style="color:var(--text)">${alerts.length}</span>&nbsp;Total</div>
-     <div class="alert-chip"><span style="color:var(--green)">${alerts.filter(a=>a.direction==='below').length}</span>&nbsp;Drop Alerts</div>
-     <div class="alert-chip"><span style="color:var(--red)">${alerts.filter(a=>a.direction==='above').length}</span>&nbsp;Rise Alerts</div>
-     <div class="alert-chip"><span style="color:var(--gold)">${triggered.length}</span>&nbsp;Triggered</div>
-     <div class="alert-chip"><span style="color:var(--blue)">${alerts.filter(a=>!a.triggered).length}</span>&nbsp;Watching</div>`;
-  const sorted = [...alerts].sort((a,b)=>(b.triggered?1:0)-(a.triggered?1:0)||a.name.localeCompare(b.name));
-  const rows = sorted.map(a => {
-    const pStr = a.currentPrice != null ? `${fmtMoney(a.currentPrice, 3)}` : '<span style="color:var(--text3)">—</span>';
+  const reached = alerts.filter(a => a.triggered);
+  const el = id => document.getElementById(id);
+  el('alertsTable').style.display = alerts.length ? '' : 'none';
+  el('alertsEmpty').style.display = alerts.length ? 'none' : 'block';
+  el('alertRefreshBtn').style.display = alerts.length ? '' : 'none';
+  el('alertsClearBtn').style.display = reached.length ? '' : 'none';
+  el('alertsTriggeredBanner').style.display = reached.length ? 'flex' : 'none';
+  el('alertsBannerText').textContent = reached.map(a =>
+    `${a.name} ${a.direction === 'below' ? 'dropped to' : 'rose to'} ${fmtMoney(a.targetPrice, 2)} or ${a.direction === 'below' ? 'below' : 'above'}`).join(', ');
+  const sorted = [...alerts].sort((a, b) => (b.triggered ? 1 : 0) - (a.triggered ? 1 : 0) || a.name.localeCompare(b.name));
+  el('alertsList').innerHTML = sorted.map(a => {
     const dist = a.currentPrice != null ? (a.currentPrice - a.targetPrice) / a.targetPrice * 100 : null;
-    const dStr = dist != null
-      ? `<span style="color:${Math.abs(dist)<3?'var(--gold)':dist>0?'var(--red)':'var(--green)'};">${dist>0?'+':''}${dist.toFixed(1)}%</span>`
-      : '<span style="color:var(--text3)">—</span>';
-    const chk  = a.lastChecked ? timeAgo(new Date(a.lastChecked).getTime()) : 'Never';
-    const tBdg = a.triggered ? '<span class="triggered-badge">🔔 HIT</span>' : '';
-    return `<div class="alert-row${a.triggered?' is-triggered':''}">
-      <div><div style="font-weight:600;">${escHtml(a.name)} ${tBdg}</div>
-           <div style="font-size:10px;color:var(--text3);font-family:'Share Tech Mono',monospace;margin-top:3px;">${a.note||'—'} · checked ${chk}</div></div>
-      <div><span class="dir-badge ${a.direction==='below'?'dir-below':'dir-above'}">${a.direction==='below'?'▼ DROP':'▲ RISE'}</span></div>
-      <div class="mono">${fmtMoney(a.targetPrice, 3)}</div>
-      <div class="mono">${pStr}</div>
-      <div class="mono">${dStr}</div>
-      <div><button class="btn btn-danger btn-sm" onclick="deleteAlert('${a.id}')">✕</button></div>
-    </div>`;
+    return `<tr>
+      <td><div class="item-name">${escHtml(a.name)}${a.note ? '<small>' + escHtml(a.note) + '</small>' : ''}</div></td>
+      <td>${a.direction === 'below' ? 'Drops to' : 'Rises to'} <span class="mono">${fmtMoneyLoc(a.targetPrice, 2)}</span> ${a.triggered ? '<span class="reached">Reached</span>' : ''}</td>
+      <td class="mono r">${a.currentPrice != null ? fmtMoneyLoc(a.currentPrice, 2) : '—'}</td>
+      <td class="mono r">${dist != null ? (dist > 0 ? '+' : '') + dist.toFixed(1) + '%' : '—'}</td>
+      <td class="soft">${a.lastChecked ? timeAgo(new Date(a.lastChecked).getTime()) : 'Never'}</td>
+      <td><div class="action-btns"><button class="btn icon bin" onclick="deleteAlert('${a.id}')" title="Delete this alert" aria-label="Delete this alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div></td>
+    </tr>`;
   }).join('');
-  container.innerHTML = `<div class="alert-panel">
-    <div class="alert-panel-hd"><div class="alert-panel-title">All Price Alerts</div>
-    <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text3);">${alerts.length} alerts · triggered first</div></div>
-    <div class="alert-col-hd"><div>Item</div><div>Direction</div><div>Target</div><div>Current Price</div><div>Distance</div><div></div></div>
-    ${rows}</div>`;
 }
 
 

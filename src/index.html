@@ -207,8 +207,6 @@ tr:hover .row-actions{opacity:1;}
 .stale-badge{font-size:9px;font-family:'Share Tech Mono',monospace;padding:1px 5px;border-radius:3px;margin-left:4px;border:1px solid var(--border2);color:var(--text3);}
 .stale-badge.fresh{border-color:rgba(34,197,94,.3);color:var(--green);}
 .stale-badge.old{border-color:rgba(239,68,68,.3);color:var(--red);}
-.watchlist-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 18px;display:grid;grid-template-columns:1fr auto auto auto;gap:16px;align-items:center;margin-bottom:8px;}
-.watchlist-card:hover{border-color:var(--border2);}
 .bulk-sel{width:14px;height:14px;cursor:pointer;accent-color:var(--accent);}
 .performer-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);}
 .performer-row:last-child{border-bottom:none;}
@@ -417,23 +415,6 @@ tr:hover .row-actions{opacity:1;}
 .ph-stat{background:var(--surface2);border-radius:8px;padding:10px 14px;text-align:center;}
 .ph-stat-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;font-family:'Rajdhani',sans-serif;font-weight:600;margin-bottom:4px;}
 .ph-stat-val{font-size:16px;font-weight:700;font-family:'Share Tech Mono',monospace;}
-/* ===== PRICE ALERTS ===== */
-.alerts-summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;}
-.alert-chip{display:flex;align-items:center;gap:6px;padding:8px 14px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-family:'Share Tech Mono',monospace;font-size:11px;}
-.alert-panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:16px;}
-.alert-panel-hd{padding:12px 20px;border-bottom:1px solid var(--border);background:var(--surface2);display:flex;align-items:center;justify-content:space-between;}
-.alert-panel-title{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;}
-.alert-col-hd{display:grid;grid-template-columns:1fr 110px 100px 110px 90px 60px;gap:12px;padding:8px 20px;background:var(--surface2);border-bottom:1px solid var(--border);font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;}
-.alert-row{display:grid;grid-template-columns:1fr 110px 100px 110px 90px 60px;gap:12px;align-items:center;padding:11px 20px;border-bottom:1px solid rgba(30,45,61,.4);font-size:13px;transition:background .15s;}
-.alert-row:last-child{border-bottom:none;}
-.alert-row:hover{background:rgba(232,153,60,.02);}
-.alert-row.is-triggered{background:rgba(251,191,36,.04);border-left:3px solid rgba(251,191,36,.5);}
-.dir-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-family:'Share Tech Mono',monospace;font-size:9px;font-weight:700;}
-.dir-below{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.25);}
-.dir-above{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);}
-.triggered-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;background:rgba(251,191,36,.15);color:var(--gold);border:1px solid rgba(251,191,36,.3);border-radius:4px;font-family:'Share Tech Mono',monospace;font-size:9px;font-weight:700;animation:blink 1s ease-in-out infinite;}
-
-
 /* ===== BENCHMARK COMPARISON ===== */
 .bench-section{background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:16px;overflow:hidden;}
 .bench-section-hd{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
@@ -512,6 +493,10 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 .entry .e-inline{position:relative;}
 .entry .e-inline button{position:absolute;right:6px;top:6px;height:32px;padding:0 12px;border-radius:6px;border:none;background:var(--surface3);color:var(--text);font-family:'Exo 2',sans-serif;font-size:13px;font-weight:600;cursor:pointer;}
 .entry .e-inline button:hover{color:var(--accent);}
+.entry .e-money .e-sym{display:flex;align-items:center;padding-left:14px;color:var(--text2);font-size:15px;}
+.entry .e-money .e-sym+input{padding-left:6px;}
+.entry .e-money.big .e-sym{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:28px;}
+.entry .e-seg.four{grid-template-columns:repeat(4,1fr);}
 /* Platform picker */
 .entry .e-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
 .entry .e-seg button{padding:10px 8px;border-radius:8px;border:1px solid var(--border2);background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s;}
@@ -561,6 +546,127 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 .entry .modal-footer .btn{height:44px;padding:0 22px;font-size:16px;letter-spacing:.3px;text-transform:none;justify-content:center;}
 .entry .modal-footer .btn-primary{flex:1;}
 .entry button:focus-visible,.entry summary:focus-visible,.entry .e-check input:focus-visible{outline:2px solid var(--accent2);outline-offset:2px;}
+
+/* ===== NEW LOOK (v3.16.0): header, tabs, cards, and any tab panel with class "neo".
+   To move another tab over, add "neo" to its .tab-panel. ===== */
+.neo .btn,header .btn{height:40px;padding:0 16px;border-radius:8px;font-size:15px;letter-spacing:.2px;text-transform:none;white-space:nowrap;}
+.neo .btn-secondary,header .btn-secondary{background:var(--surface);color:var(--text);}
+.neo .btn svg,header .btn svg,.menu svg{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.neo .btn:focus-visible,header .btn:focus-visible,.nav-tab:focus-visible,.menu button:focus-visible,.neo summary:focus-visible{outline:2px solid var(--accent2);outline-offset:2px;}
+.logo-text{letter-spacing:1px;font-size:22px;}
+.price-source-badge{font-family:'Exo 2',sans-serif;font-size:14px;color:var(--text2);border:none;padding:0;gap:8px;}
+.status-dot{width:8px;height:8px;}
+.api-key-input{height:40px;border-radius:8px;font-family:'Exo 2',sans-serif;font-size:14px;background:var(--bg);}
+#refreshScopeLabel{font-size:13px;color:var(--text2);}
+nav{padding-top:4px;gap:4px;overflow-x:auto;}
+.nav-tab{padding:13px 16px;font-size:16px;letter-spacing:.2px;text-transform:none;color:var(--text2);white-space:nowrap;top:0;}
+.nav-tab:hover{color:var(--text);}
+/* Cards */
+.stat-card{border-radius:10px;padding:16px 18px;}
+.stat-card::before{display:none;}
+.stat-label{font-family:'Exo 2',sans-serif;font-size:13px;font-weight:600;color:var(--text2);letter-spacing:0;text-transform:none;margin-bottom:6px;}
+.stat-value{font-size:28px;line-height:1.15;white-space:nowrap;}
+.stat-sub{font-family:'Exo 2',sans-serif;font-size:13px;color:var(--text2);margin-top:3px;}
+/* Allocation bar */
+.alloc-head{display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--text2);}
+.alloc-head b{font-weight:600;}
+#allocBar{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;}
+#allocLegend{display:flex;gap:6px 20px;flex-wrap:wrap;margin-top:10px;}
+.alloc-key{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text);}
+.alloc-key i{width:10px;height:10px;border-radius:3px;}
+.alloc-key span{color:var(--text2);}
+/* Search, filters, menus */
+.neo .search-box input{height:40px;font-size:15px;border-radius:8px;background:var(--bg);padding-left:38px;}
+.neo select{height:40px;font-size:15px;border-radius:8px;padding:0 12px;}
+.neo .search-box input::placeholder{color:var(--text2);}
+.neo .hint{font-size:13px;color:var(--text2);}
+.neo .hint:empty{display:none;}
+.neo .drop{position:relative;}
+.neo .drop>summary{list-style:none;}
+.neo .drop>summary::-webkit-details-marker{display:none;}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:90;min-width:220px;background:var(--surface2);border:1px solid var(--border2);border-radius:10px;padding:6px;box-shadow:0 14px 34px rgba(0,0,0,.6);}
+#rowMenu{position:fixed;display:none;right:auto;z-index:200;min-width:200px;}
+#rowMenu.open{display:block;}
+.menu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;border-radius:6px;background:none;color:var(--text);font-family:'Exo 2',sans-serif;font-size:14px;text-align:left;cursor:pointer;}
+.menu button:hover{background:var(--surface3);}
+.menu button.danger{color:#f87171;}
+.menu hr{border:none;border-top:1px solid var(--border2);margin:6px 0;}
+/* Tables */
+.neo .table-wrap{border-radius:10px;overflow:clip;}
+.neo thead{background:none;}
+.neo th{position:sticky;top:var(--head-h,65px);z-index:20;background:var(--surface2);padding:12px 12px;font-family:'Exo 2',sans-serif;font-size:13px;font-weight:600;color:var(--text2);letter-spacing:0;text-transform:none;}
+.neo th:not([onclick]){cursor:default;}
+.neo th[data-dir]{color:var(--accent);}
+.neo th[data-dir="1"]::after{content:' ▲';font-size:10px;}
+.neo th[data-dir="-1"]::after{content:' ▼';font-size:10px;}
+.neo td{padding:12px 12px;font-size:14px;border-bottom:1px solid var(--border);}
+.neo #holdingsTable th,.neo #holdingsTable td{padding-left:9px;padding-right:9px;}
+.neo .r{text-align:right;}
+.neo .mono,.neo .hist-mono,.neo .plat-val{font-size:15px;white-space:nowrap;color:var(--text);}
+.neo .plat-icon{display:none;}
+.neo .plat-cell{min-width:0;justify-content:flex-end;}
+.neo .item-name{font-size:15px;max-width:none;min-width:190px;}
+.neo .item-name small{font-size:13px;color:var(--text2);}
+.neo .item-name small.warn{color:var(--accent2);}
+.neo .soft{color:var(--text2);white-space:nowrap;}
+.neo td .price-loading{white-space:nowrap;}
+.neo .price-loading{font-size:14px;font-style:normal;color:var(--text2);}
+.neo .gain{font-family:'Share Tech Mono',monospace;font-size:15px;white-space:nowrap;}
+.neo .gain small{display:block;font-size:13px;margin-top:2px;}
+.neo .old-price{color:var(--accent2);}
+.neo .type-badge,.neo .plat-badge,.neo .cgt-tag,.neo .nodate-tag{font-family:'Exo 2',sans-serif;font-size:13px;letter-spacing:0;padding:2px 9px;border-radius:5px;white-space:nowrap;}
+.neo .tuf-badge,.neo .bridge-badge,.neo .selling-badge{font-family:'Exo 2',sans-serif;font-size:12px;letter-spacing:0;font-weight:600;padding:1px 7px;border-radius:5px;}
+.neo .cgt-tag-no,.neo .plat-badge-stm{color:var(--text2);}
+.neo .action-btns{justify-content:flex-end;}
+.neo #holdingsTable .action-btns .btn,.neo .hist-table .btn{height:32px;padding:0 11px;font-size:14px;border-radius:6px;}
+.neo #holdingsTable .action-btns .btn.icon,.neo .hist-table .btn.icon{width:32px;padding:0;justify-content:center;}
+.neo .hist-table .btn.icon{background:none;border-color:transparent;color:var(--text2);}
+.neo .hist-table .btn.icon:hover{background:rgba(239,68,68,.14);color:#f87171;}
+/* Tab headings, Watchlist, alerts */
+.neo .tab-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+.neo .tab-head>div:first-child{flex:1;min-width:240px;}
+.neo .tab-title{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:24px;line-height:1.2;}
+.neo .reached-note{display:flex;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:12px;border-radius:10px;background:rgba(251,191,36,.12);font-size:14px;}
+.neo .reached-note b{color:var(--gold);}
+.neo .reached{display:inline-block;margin-left:4px;padding:2px 9px;border-radius:5px;font-size:13px;font-weight:600;background:rgba(251,191,36,.14);color:var(--gold);white-space:nowrap;}
+.neo .empty-state{padding:44px 20px;color:var(--text2);font-size:14px;}
+.neo .empty-state h3{font-size:20px;letter-spacing:0;color:var(--text);margin-bottom:4px;}
+.neo .table-wrap .action-btns .btn{height:32px;padding:0 11px;font-size:14px;border-radius:6px;}
+.neo .table-wrap .action-btns .btn.icon{width:32px;padding:0;justify-content:center;}
+.neo .table-wrap .action-btns .btn.bin{background:none;border-color:transparent;color:var(--text2);}
+.neo .table-wrap .action-btns .btn.bin:hover{background:rgba(239,68,68,.14);color:#f87171;}
+/* Trade History */
+.neo .hchip-group{padding:3px;border-radius:8px;height:40px;}
+.neo .hchip{font-family:'Exo 2',sans-serif;font-size:14px;letter-spacing:0;color:var(--text2);height:32px;padding:0 13px;border-radius:6px;}
+.neo .hchip.active{color:var(--text);font-weight:600;}
+.neo .hchip-clear{color:var(--accent);height:40px;border-radius:8px;}
+.neo .hist-filters{gap:10px;}
+.neo .hist-year{font-family:'Exo 2',sans-serif;height:32px;border:none;font-size:14px;}
+.neo .hist-table td.hist-name{font-family:'Exo 2',sans-serif;font-size:15px;}
+.neo .hist-sub{font-family:'Exo 2',sans-serif;font-size:12px;letter-spacing:0;color:var(--text2);}
+.neo .hist-date{font-family:'Exo 2',sans-serif;font-size:14px;}
+.neo .hist-date:hover{border-bottom-color:var(--accent);}
+.neo .hist-date-input{font-family:'Exo 2',sans-serif;font-size:14px;height:32px;}
+.neo .hist-table td.positive,.neo .gain.positive{color:var(--green);}
+.neo .hist-table td.negative,.neo .gain.negative{color:#f87171;}
+.neo .hist-table tfoot td:first-child{font-family:'Exo 2',sans-serif;}
+.neo .hist-table tfoot td{font-size:15px;padding:12px;color:var(--text);}
+.neo .cgt-card{border-radius:10px;padding:14px 16px;text-align:left;}
+.neo .cgt-card-label{font-family:'Exo 2',sans-serif;font-size:13px;color:var(--text2);letter-spacing:0;text-transform:none;}
+.neo .cgt-card-val{font-family:'Rajdhani',sans-serif;font-size:22px;line-height:1.2;white-space:nowrap;}
+.neo .cgt-note{font-size:13px;color:var(--text2);margin-top:3px;}
+.neo .cgt-plan{border:none;border-radius:10px;padding:14px 18px;font-size:14px;color:var(--text);}
+.neo .cgt-plan-head{font-family:'Exo 2',sans-serif;font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);}
+.neo .cgt-foot{margin-top:10px;font-size:13px;line-height:1.5;color:var(--text2);}
+.neo .cgt-foot summary{cursor:pointer;color:var(--accent);width:fit-content;margin-top:4px;}
+.neo .cgt-foot p{margin-top:6px;max-width:100ch;}
+/* Narrow windows: the table scrolls sideways, with the row buttons pinned so they stay in reach */
+@media(max-width:1370px){
+  .neo .table-wrap{overflow-x:auto;}
+  .neo th{position:static;}
+  .neo #holdingsTable th:last-child,.neo #holdingsTable td:last-child{position:sticky;right:0;z-index:5;background:var(--surface);box-shadow:-10px 0 12px -8px rgba(0,0,0,.6);}
+  .neo #holdingsTable th:last-child{background:var(--surface2);}
+}
 </style>
 <script src="../assets/vendor/chart.umd.js"></script>
 <script src="../assets/vendor/chartjs-plugin-annotation.min.js"></script>
@@ -576,10 +682,10 @@ header button, header input, header a { -webkit-app-region: no-drag; }
   <div class="header-right">
     <div class="price-source-badge">
       <div class="status-dot offline" id="apiStatus"></div>
-      <span id="apiStatusText">NO API KEY</span>
+      <span id="apiStatusText">No API key</span>
     </div>
-    <input type="password" class="api-key-input" id="apiKeyInput" placeholder="CSFloat API Key" oninput="saveApiKey(this.value)">
-    <button class="btn btn-secondary btn-sm" onclick="refreshAllPrices()" id="refreshBtn">↻ Refresh Prices</button>
+    <input type="password" class="api-key-input" id="apiKeyInput" placeholder="CSFloat API key" oninput="saveApiKey(this.value)">
+    <button class="btn btn-secondary btn-sm" onclick="refreshAllPrices()" id="refreshBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Refresh prices</button>
     <span id="refreshScopeLabel" style="font-size:11px;color:var(--text3);font-family:'Share Tech Mono',monospace;"></span>
   </div>
 </header>
@@ -591,28 +697,25 @@ header button, header input, header a { -webkit-app-region: no-drag; }
   <button class="nav-tab" onclick="switchTab('analytics',this)">Analytics</button>
   <button class="nav-tab" onclick="switchTab('skins',this)">Play Skins</button>
   <button class="nav-tab" onclick="switchTab('watchlist',this)">Watchlist</button>
-  <button class="nav-tab" onclick="switchTab('intelligence',this)">⬡ Case Intel</button>
-  <button class="nav-tab" onclick="switchTab('settings',this)">⚙ Settings</button>
+  <button class="nav-tab" onclick="switchTab('intelligence',this)">Case Intel</button>
+  <button class="nav-tab" onclick="switchTab('settings',this)">Settings</button>
 </nav>
 <main>
   <div class="stats-grid">
-    <div class="stat-card"><div class="stat-label">Total Invested</div><div class="stat-value" id="stat-invested">—</div><div class="stat-sub" id="stat-items">0 items</div></div>
-    <div class="stat-card blue" title="What your items are listed for today, before any fees. Uses the same prices as the P&amp;L column (Steam for cases, stickers and TUF, CSFloat for the rest)."><div class="stat-label">Market Value</div><div class="stat-value" id="stat-value">—</div><div class="stat-sub" id="stat-value-sub">before fees</div><div class="stat-sub" id="stat-value-pnl"></div></div>
+    <div class="stat-card"><div class="stat-label">Total invested</div><div class="stat-value" id="stat-invested">—</div><div class="stat-sub" id="stat-items">0 items</div></div>
+    <div class="stat-card blue" title="What your items are listed for today, before any fees. Uses the same prices as the P&amp;L column (Steam for cases, stickers and TUF, CSFloat for the rest)."><div class="stat-label">Market value</div><div class="stat-value" id="stat-value">—</div><div class="stat-sub" id="stat-value-sub">before fees</div><div class="stat-sub" id="stat-value-pnl"></div></div>
     <div class="stat-card blue" title="What you would get if everything sold on CSFloat at today's price, after the 2% sale fee. Selling a large quantity could push the price lower."><div class="stat-label">Cash on CSFloat</div><div class="stat-value" id="stat-cash">—</div><div class="stat-sub" id="stat-cash-sub">after 2% fee</div></div>
-    <div class="stat-card" id="stat-pnl-card" title="Cash on CSFloat minus what you paid for those items."><div class="stat-label">P&L If Cashed Out</div><div class="stat-value" id="stat-pnl">—</div><div class="stat-sub" id="stat-pnl-pct">0.00%</div></div>
-    <div class="stat-card" id="stat-realised-card"><div class="stat-label">Realised Profit</div><div class="stat-value" id="stat-realised">—</div><div class="stat-sub" id="stat-trades">0 trades</div></div>
-    <div class="stat-card purple"><div class="stat-label">Total Fees Paid</div><div class="stat-value" id="stat-fees" style="color:var(--purple)">—</div><div class="stat-sub">@ platform fee</div></div>
+    <div class="stat-card" id="stat-pnl-card" title="Cash on CSFloat minus what you paid for those items."><div class="stat-label">Profit if cashed out</div><div class="stat-value" id="stat-pnl">—</div><div class="stat-sub" id="stat-pnl-pct">0.00%</div></div>
+    <div class="stat-card" id="stat-realised-card"><div class="stat-label">Realised profit</div><div class="stat-value" id="stat-realised">—</div><div class="stat-sub" id="stat-trades">0 trades</div></div>
+    <div class="stat-card purple"><div class="stat-label">Fees paid</div><div class="stat-value" id="stat-fees">—</div><div class="stat-sub">on past sales</div></div>
   </div>
 
-  <div class="tab-panel active" id="tab-holdings">
+  <div class="tab-panel active neo" id="tab-holdings">
     <!-- Portfolio allocation strip (v2.5.0) -->
     <div id="allocBarWrap" style="display:none;margin-bottom:16px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-        <span style="font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);">Allocation by Type</span>
-        <span id="allocFilterHint" style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text3);"></span>
-      </div>
-      <div id="allocBar" style="display:flex;height:14px;border-radius:7px;overflow:hidden;border:1px solid var(--border);"></div>
-      <div id="allocLegend" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;"></div>
+      <div class="alloc-head"><b>What you hold, by value</b><span id="allocFilterHint"></span></div>
+      <div id="allocBar"></div>
+      <div id="allocLegend"></div>
     </div>
     <div class="toolbar">
       <div class="search-box"><input type="text" placeholder="Search items..." oninput="filterTable(this.value)" id="searchInput"></div>
@@ -632,108 +735,108 @@ header button, header input, header a { -webkit-app-region: no-drag; }
       <select id="filterStatus" onchange="filterTable(document.getElementById('searchInput').value)">
         <option value="">All Status</option><option value="profit">In Profit</option><option value="loss">At Loss</option>
       </select>
-      <button class="btn btn-secondary" onclick="exportCSV()">↓ Export CSV <span id="proBadgeExportCSV" class="pro-inline-badge" style="display:none;">PRO</span></button>
-      <button class="btn btn-secondary" onclick="importCSV()">↑ Import CSV</button>
-      <button class="btn btn-secondary" onclick="openSteamImport()">⇩ Steam Import</button>
-      <button class="btn btn-secondary" onclick="openStorageUnits()">🗄 Storage Units <span id="proBadgeStorageUnits" class="pro-inline-badge" style="display:none;">PRO</span></button>
-      <button class="btn btn-secondary" onclick="openBulkSellModal()">⊞ Bulk Sell</button>
-      <button class="btn btn-primary" onclick="openAddModal()">+ Add Item</button>
+      <button class="btn btn-secondary" onclick="toggleBulkMode()" id="bulkModeToggleBtn">Select</button>
+      <details class="drop" id="holdingsMore">
+        <summary class="btn btn-secondary">More<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="menu" onclick="document.getElementById('holdingsMore').open=false">
+          <button onclick="openSteamImport()">Import from Steam</button>
+          <button onclick="openStorageUnits()">Import from storage units <span id="proBadgeStorageUnits" class="pro-inline-badge" style="display:none;">PRO</span></button>
+          <button onclick="importCSV()">Import a CSV file</button>
+          <button onclick="exportCSV()">Export a CSV file <span id="proBadgeExportCSV" class="pro-inline-badge" style="display:none;">PRO</span></button>
+          <hr>
+          <button onclick="openBulkSellModal()">Bulk sell calculator</button>
+          <button onclick="toggleHeatmap()" id="heatmapToggleBtn">Show heatmap</button>
+          <button onclick="openActivityLog()" id="activityLogBtn">Activity log</button>
+        </div>
+      </details>
+      <button class="btn btn-primary" onclick="openAddModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add item</button>
     </div>
     <div id="heatmapWrap" style="display:none;">
       <div class="section-heading" style="margin-bottom:12px;">Price Heatmap</div>
       <div class="heatmap-grid" id="heatmapGrid"></div>
     </div>
-    <div class="toolbar" style="margin-bottom:8px;margin-top:-4px;">
-      <button class="btn btn-secondary btn-sm" onclick="toggleHeatmap()" id="heatmapToggleBtn">⊞ Show Heatmap</button>
-      <button class="btn btn-secondary btn-sm" onclick="toggleBulkMode()" id="bulkModeToggleBtn">☑ Select</button>
-      <button class="btn btn-secondary btn-sm" onclick="openActivityLog()" id="activityLogBtn">📋 Log</button>
-      <span style="font-size:11px;color:var(--text3);margin-left:4px;" id="priceChangeNote"></span>
-    </div>
+    <div class="hint" style="margin-bottom:10px;" id="priceChangeNote"></div>
     <!-- Bulk action bar (v2.8.0) — appears when rows are selected -->
     <div id="bulkBar" style="display:none;align-items:center;gap:10px;margin-bottom:8px;padding:8px 12px;background:rgba(34,197,94,0.06);border:1px solid var(--border);border-radius:8px;">
-      <span id="bulkCount" style="font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--text2);"></span>
-      <button class="btn btn-secondary btn-sm" onclick="openBulkEditModal()">✎ Bulk Edit</button>
-      <button class="btn btn-danger btn-sm" onclick="bulkDeleteSelected()">✕ Delete Selected</button>
-      <button class="btn btn-secondary btn-sm" onclick="bulkClearSelection()">Clear</button>
+      <span id="bulkCount" style="font-size:14px;color:var(--text);"></span>
+      <button class="btn btn-secondary" onclick="openBulkEditModal()">Bulk edit</button>
+      <button class="btn btn-danger" onclick="bulkDeleteSelected()">Delete selected</button>
+      <button class="btn btn-secondary" onclick="bulkClearSelection()">Clear</button>
     </div>
-    <div class="table-wrap" style="overflow-x:auto;">
+    <div class="table-wrap">
       <table id="holdingsTable"><thead><tr>
         <th class="bulk-col" style="width:28px;text-align:center;"><input type="checkbox" id="bulkAllCb" onclick="bulkToggleAll(this.checked)" title="Select all visible rows"></th>
-        <th onclick="sortTable('name')">Item ↕</th><th onclick="sortTable('type')">Type ↕</th>
-        <th onclick="sortTable('qty')">Qty ↕</th><th onclick="sortTable('buyPrice')">Buy Price ↕</th>
-        <th onclick="sortTable('buyDate')">Date ↕</th><th onclick="sortTable('totalInvested')">Total Invested ↕</th><th class="plat-header">🟠 CSFloat</th><th class="plat-header">🟦 Steam</th>
-        <th onclick="sortTable('pnl')">P&L ↕</th><th>Refreshed</th><th>Actions</th>
+        <th data-key="name" onclick="sortTable('name')">Item</th><th data-key="type" onclick="sortTable('type')">Type</th><th data-key="qty" class="r" onclick="sortTable('qty')">Quantity</th><th data-key="buyPrice" class="r" onclick="sortTable('buyPrice')">Paid each</th><th data-key="totalInvested" class="r" onclick="sortTable('totalInvested')">Invested</th>
+        <th class="r">CSFloat</th><th class="r">Steam</th><th data-key="pnl" class="r" onclick="sortTable('pnl')">Profit</th><th data-key="buyDate" onclick="sortTable('buyDate')">Bought</th><th>Price checked</th><th></th>
       </tr></thead><tbody id="holdingsBody"></tbody></table>
-      <div class="empty-state" id="holdingsEmpty" style="display:none"><div class="empty-icon">◈</div><h3>No Holdings</h3><p>Click + Add Item to get started</p></div>
+      <div class="empty-state" id="holdingsEmpty" style="display:none"><div class="empty-icon">◈</div><h3>Nothing here</h3><p>Add an item, or clear your search and filters</p></div>
     </div>
   </div>
 
-  <div class="tab-panel" id="tab-selling">
-    <div class="toolbar"><span class="mono" id="listingsTotal" style="color:var(--text2);"></span></div>
-    <div class="table-wrap" style="overflow-x:auto;">
+  <div class="tab-panel neo" id="tab-selling">
+    <div class="tab-head" id="listingsHead">
+      <div><div class="tab-title" id="listingsTotal"></div><div class="hint">If everything listed sells, after fees</div></div>
+    </div>
+    <div class="table-wrap">
       <table id="listingsTable"><thead><tr>
-        <th>Item</th><th>Platform</th><th>Listed</th><th>Price</th><th>You get each</th><th>Total after fees</th><th>Date listed</th><th>Actions</th>
+        <th>Item</th><th>Platform</th><th class="r">Quantity</th><th class="r">Price each</th><th class="r">You get each</th><th class="r">You get in total</th><th class="r">Profit</th><th>Listed</th><th></th>
       </tr></thead><tbody id="listingsBody"></tbody></table>
-      <div class="empty-state" id="listingsEmpty" style="display:none"><div class="empty-icon">◈</div><h3>Nothing Listed</h3><p>Hover over an item in Holdings and click List</p></div>
+      <div class="empty-state" id="listingsEmpty" style="display:none"><h3>Nothing listed</h3><p>In Holdings, click List on an item to track it here</p></div>
     </div>
   </div>
 
-  <div class="tab-panel" id="tab-history">
+  <div class="tab-panel neo" id="tab-history">
     <div class="toolbar">
       <div class="search-box"><input type="text" placeholder="Search sold items..." oninput="filterHistory(this.value)"></div>
-      <button class="btn btn-secondary" onclick="openCashOutCalc()">💷 Cash Out Calculator <span id="proBadgeCashOut" class="pro-inline-badge" style="display:none;">PRO</span></button>
-      <button class="btn btn-secondary" onclick="exportHistoryCSV()">↓ Export CSV <span id="proBadgeExportHist" class="pro-inline-badge" style="display:none;">PRO</span></button>
-      <button class="btn btn-secondary" onclick="exportCGTReport()">📋 Export CGT Report <span id="proBadgeCGTReport" class="pro-inline-badge" style="display:none;">PRO</span></button>
+      <button class="btn btn-secondary" onclick="openCashOutCalc()">Cash out calculator <span id="proBadgeCashOut" class="pro-inline-badge" style="display:none;">PRO</span></button>
+      <button class="btn btn-secondary" onclick="exportHistoryCSV()">Export CSV <span id="proBadgeExportHist" class="pro-inline-badge" style="display:none;">PRO</span></button>
+      <button class="btn btn-secondary" onclick="exportCGTReport()">Export CGT report <span id="proBadgeCGTReport" class="pro-inline-badge" style="display:none;">PRO</span></button>
     </div>
     <div id="cgtSummary" style="margin-bottom:16px;"></div>
     <div id="histFilters" class="hist-filters"></div>
     <div id="historyList"></div>
   </div>
 
-  <div class="tab-panel" id="tab-skins">
-    <div class="toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-      <button class="btn btn-primary btn-sm" onclick="openAddSkinModal()">+ Add Play Skin</button>
-      <button class="btn btn-secondary btn-sm" onclick="refreshSkinPrices()" id="refreshSkinsBtn">↻ Refresh Skin Prices</button>
-      <span id="skinsStatus" style="font-size:11px;color:var(--text3);">Prices fetch only when you click refresh on this tab</span>
+  <div class="tab-panel neo" id="tab-skins">
+    <div class="toolbar">
+      <span class="hint" id="skinsStatus" style="flex:1;">These prices only update when you refresh them here</span>
+      <button class="btn btn-secondary" onclick="refreshSkinPrices()" id="refreshSkinsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Refresh skin prices</button>
+      <button class="btn btn-primary" onclick="openAddSkinModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add play skin</button>
     </div>
     <div class="table-wrap">
       <table id="skinsTable"><thead><tr>
-        <th>Item</th><th>Qty</th><th>Buy Price</th><th>Total Invested</th><th class="plat-header">🟠 CSFloat</th><th class="plat-header">🟦 Steam</th><th>P&L</th><th>Actions</th>
+        <th>Item</th><th class="r">Quantity</th><th class="r">Paid each</th><th class="r">Total paid</th><th class="r">CSFloat</th><th class="r">Steam</th><th class="r">Profit</th><th>Price checked</th><th></th>
       </tr></thead><tbody id="skinsBody"></tbody></table>
+      <div class="empty-state" id="skinsEmpty" style="display:none"><h3>No play skins</h3><p>Add the skins you use in game, kept apart from your investments</p></div>
     </div>
   </div>
 
-  <div class="tab-panel" id="tab-watchlist">
-    <div class="toolbar" style="margin-bottom:16px;">
-      <button class="btn btn-primary" onclick="openAddWatchModal()">+ Add to Watchlist</button>
-      <span style="font-size:11px;color:var(--text3);">Track items you don't own yet. Prices fetch with your main refresh.</span>
+  <div class="tab-panel neo" id="tab-watchlist">
+    <div class="tab-head">
+      <div><div class="tab-title">Watchlist</div><div class="hint">Items you don't own yet. Use the refresh button on an item to update its price.</div></div>
+      <button class="btn btn-primary" onclick="openAddWatchModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add to watchlist</button>
     </div>
-    <div id="watchlistEmpty" class="empty-state" style="display:none;"><div class="empty-icon">◎</div><h3>Watchlist Empty</h3><p>Add items you're monitoring to track prices</p></div>
-    <div id="watchlistList"></div>
-    <div style="border-top:1px solid var(--border);margin:30px 0 22px;"></div>
-    <div style="margin-bottom:16px;">
-      <div style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:20px;letter-spacing:2px;text-transform:uppercase;margin-bottom:3px;">🔔 Price Alerts</div>
-      <div style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text3);">Get notified when any tracked or held item hits your target price · Checked on every price refresh</div>
+    <div class="table-wrap">
+      <table id="watchTable"><thead><tr>
+        <th>Item</th><th class="r">Lowest price</th><th class="r">Your target</th><th></th><th>Price checked</th><th></th>
+      </tr></thead><tbody id="watchlistList"></tbody></table>
+      <div id="watchlistEmpty" class="empty-state" style="display:none;"><h3>Nothing on your watchlist</h3><p>Add an item to keep an eye on its price</p></div>
     </div>
-    <div class="alerts-summary" id="alertsSummary"></div>
-    <div class="toolbar" style="margin-bottom:16px;">
-      <button class="btn btn-primary" onclick="openAddAlertModal()">+ New Alert</button>
-      <button class="btn btn-secondary" onclick="refreshAlertPrices()" id="alertRefreshBtn">↻ Check Prices Now</button>
-      <button class="btn btn-secondary btn-sm" onclick="clearTriggeredAlerts()">Clear Triggered</button>
-      <span style="font-size:11px;color:var(--text3);font-family:'Share Tech Mono',monospace;" id="alertsCheckedAt"></span>
+
+    <div class="tab-head" style="margin-top:36px;">
+      <div><div class="tab-title">Price alerts</div><div class="hint">You get a notification when an item reaches your price. Items you hold are checked on every refresh, others when you click Check now.</div></div>
+      <span class="hint" id="alertsCheckedAt"></span>
+      <button class="btn btn-secondary" id="alertsClearBtn" onclick="clearTriggeredAlerts()">Clear reached</button>
+      <button class="btn btn-secondary" onclick="refreshAlertPrices()" id="alertRefreshBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Check now</button>
+      <button class="btn btn-primary" onclick="openAddAlertModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New alert</button>
     </div>
-    <div id="alertsTriggeredBanner" style="display:none;" class="triggered-banner">
-      <span style="font-size:22px;">🔔</span>
-      <div>
-        <div style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:14px;letter-spacing:1px;color:var(--gold);">PRICE TARGET HIT</div>
-        <div style="font-size:12px;color:var(--text2);margin-top:2px;" id="alertsBannerText"></div>
-      </div>
+    <div id="alertsTriggeredBanner" style="display:none;" class="reached-note"><b>Price reached</b><span id="alertsBannerText"></span></div>
+    <div class="table-wrap">
+      <table id="alertsTable"><thead><tr>
+        <th>Item</th><th>Alert when</th><th class="r">Price now</th><th class="r">Difference</th><th>Last checked</th><th></th>
+      </tr></thead><tbody id="alertsList"></tbody></table>
+      <div id="alertsEmpty" class="empty-state" style="display:none;"><h3>No price alerts</h3><p>Create one to be told when an item reaches your price</p></div>
     </div>
-    <div id="alertsEmpty" class="empty-state" style="display:none;">
-      <div class="empty-icon">🔔</div><h3>No Alerts Set</h3><p>Get notified when any item hits your target price</p>
-      <button class="btn btn-primary" style="margin-top:16px;" onclick="openAddAlertModal()">+ Create First Alert</button>
-    </div>
-    <div id="alertsList"></div>
   </div>
 
   <div class="tab-panel" id="tab-analytics">
@@ -1169,6 +1272,9 @@ header button, header input, header a { -webkit-app-region: no-drag; }
   </div>
 
 </main>
+<!-- Holdings row menu, filled by openRowMenu() -->
+<div class="menu" id="rowMenu" role="menu"></div>
+
 </div>
 <div class="toast-container" id="toastContainer"></div>
 
@@ -1270,24 +1376,19 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 
 <!-- Bulk Sell Modal -->
 <div class="modal-overlay" id="addAlertModal">
-  <div class="modal" style="width:480px;">
-    <div class="modal-header"><div class="modal-title">New Price <span>Alert</span></div><button class="modal-close" onclick="closeModal('addAlertModal')">✕</button></div>
+  <div class="modal entry">
+    <div class="modal-header"><div class="modal-title">New <span>Price Alert</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('addAlertModal')">✕</button></div>
     <div class="modal-body">
-      <div class="form-row"><label>Quick-fill from holdings</label>
-        <select id="alertItemSel" onchange="prefillAlert(this.value)"><option value="">— select a holding —</option></select></div>
-      <div class="form-row"><label>Item Name</label><input type="text" id="alertName" placeholder="e.g. Snakebite Case"></div>
-      <div class="form-row"><label>Market Hash (for price lookup)</label><input type="text" id="alertHash" placeholder="e.g. Snakebite Case"></div>
+      <div class="form-row"><label for="alertItemSel">Fill in from something you hold</label><select id="alertItemSel" onchange="prefillAlert(this.value)"></select></div>
+      <div class="form-row"><label for="alertName">Item</label><input type="text" id="alertName" placeholder="Start typing to search Steam"></div>
       <div class="form-two">
-        <div class="form-row"><label>Direction</label>
-          <select id="alertDir"><option value="below">Drops BELOW target</option><option value="above">Rises ABOVE target</option></select></div>
-        <div class="form-row"><label>Target Price (£)</label><input type="number" id="alertTarget" step="0.001" placeholder="0.000"></div>
+        <div class="form-row"><label for="alertDir">Tell me when it</label><select id="alertDir"><option value="below">Drops to or below</option><option value="above">Rises to or above</option></select></div>
+        <div class="form-row"><label for="alertTarget">Price</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="alertTarget" step="0.001" min="0" placeholder="0.00"></div></div>
       </div>
-      <div class="form-row"><label>Note (optional)</label><input type="text" id="alertNote" placeholder="e.g. Buy target, take profit..."></div>
+      <div class="form-row"><label for="alertHash">Market name</label><input type="text" id="alertHash" placeholder="Fills in when you pick a match"></div>
+      <div class="form-row"><label for="alertNote">Note (optional)</label><input type="text" id="alertNote" placeholder="e.g. Take profit"></div>
     </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('addAlertModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="saveAlert()">Save Alert</button>
-    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('addAlertModal')">Cancel</button><button class="btn btn-primary" onclick="saveAlert()">Save alert</button></div>
   </div>
 </div>
 
@@ -1509,59 +1610,28 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 
 <!-- Watchlist Modal -->
 <div class="modal-overlay" id="bulkEditModal">
-  <div class="modal" style="width:440px;">
-    <div class="modal-header"><div class="modal-title">Bulk <span>Edit</span></div><button class="modal-close" onclick="closeModal('bulkEditModal')">✕</button></div>
+  <div class="modal entry" style="width:460px;">
+    <div class="modal-header"><div class="modal-title">Bulk <span>Edit</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('bulkEditModal')">✕</button></div>
     <div class="modal-body">
-      <p style="font-size:12px;color:var(--text3);margin:0 0 14px;" id="bulkEditInfo"></p>
-      <div class="form-row"><label>Type</label>
-        <select id="bulkEditType">
-          <option value="">— leave unchanged —</option>
-          <option value="skin">Skin</option><option value="case">Case</option>
-          <option value="sticker">Sticker</option><option value="knife">Knife/Glove</option>
-          <option value="armory">Armory</option>
-        </select>
-      </div>
-      <div class="form-row"><label>TUF (Trade-up Filler)</label>
-        <select id="bulkEditTuf">
-          <option value="">— leave unchanged —</option>
-          <option value="yes">✓ Mark as TUF</option>
-          <option value="no">✕ Remove TUF flag</option>
-        </select>
-      </div>
-      <div class="form-row"><label>Category</label>
-        <select id="bulkEditCategory">
-          <option value="">— leave unchanged —</option>
-          <option value="__clear__">✕ Clear category</option>
-          <option value="character">Character Craft</option>
-          <option value="elemental">Elemental Craft</option>
-          <option value="austin">Austin Major</option>
-          <option value="graphic">Graphic Design</option>
-          <option value="gallery">Gallery Case</option>
-        </select>
-      </div>
+      <div class="e-item-sub" style="margin:0;" id="bulkEditInfo"></div>
+      <div class="form-row"><label for="bulkEditType">Type</label><select id="bulkEditType"><option value="">Leave as it is</option><option value="skin">Skin</option><option value="case">Case</option><option value="sticker">Sticker</option><option value="knife">Knife/Glove</option><option value="armory">Armory</option></select></div>
+      <div class="form-row"><label for="bulkEditTuf">Trade-up filler (TUF)</label><select id="bulkEditTuf"><option value="">Leave as it is</option><option value="yes">Mark as TUF</option><option value="no">Remove TUF</option></select></div>
+      <div class="form-row"><label for="bulkEditCategory">Category</label><select id="bulkEditCategory"><option value="">Leave as it is</option><option value="__clear__">Remove category</option><option value="character">Character Craft</option><option value="elemental">Elemental Craft</option><option value="austin">Austin Major</option><option value="graphic">Graphic Design</option><option value="gallery">Gallery Case</option></select></div>
     </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('bulkEditModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="saveBulkEdit()">Apply to Selected</button>
-    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('bulkEditModal')">Cancel</button><button class="btn btn-primary" onclick="saveBulkEdit()">Apply to selected</button></div>
   </div>
 </div>
 
 <div class="modal-overlay" id="watchModal">
-  <div class="modal">
-    <div class="modal-header"><div class="modal-title">Add to <span>Watchlist</span></div><button class="modal-close" onclick="closeModal('watchModal')">✕</button></div>
+  <div class="modal entry">
+    <div class="modal-header"><div class="modal-title">Add to <span>Watchlist</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('watchModal')">✕</button></div>
     <div class="modal-body">
-      <div class="form-row"><label>Item Name</label><input type="text" id="watchName"></div>
-      <div class="form-row"><label>Market Hash Name</label><input type="text" id="watchHash" placeholder="Exact Steam market name"></div>
-      <div class="form-two">
-        <div class="form-row"><label>Target Buy Price (£)</label><input type="number" id="watchTarget" step="0.01" placeholder="Alert when below this"></div>
-        <div class="form-row"><label>Notes</label><input type="text" id="watchNotes"></div>
-      </div>
+      <div class="form-row"><label for="watchName">Item</label><input type="text" id="watchName" placeholder="Start typing to search Steam"></div>
+      <div class="form-row"><label for="watchTarget">Price you'd buy at (optional)</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="watchTarget" step="0.01" min="0" placeholder="0.00"></div></div>
+      <div class="form-row"><label for="watchHash">Market name</label><input type="text" id="watchHash" placeholder="Fills in when you pick a match"></div>
+      <div class="form-row"><label for="watchNotes">Notes (optional)</label><input type="text" id="watchNotes"></div>
     </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('watchModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="saveWatchItem()">Add to Watchlist</button>
-    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('watchModal')">Cancel</button><button class="btn btn-primary" onclick="saveWatchItem()">Add to watchlist</button></div>
   </div>
 </div>
 
@@ -1752,15 +1822,16 @@ header button, header input, header a { -webkit-app-region: no-drag; }
 
 <!-- Manual Price Modal -->
 <div class="modal-overlay" id="priceModal">
-  <div class="modal" style="width:380px;">
-    <div class="modal-header"><div class="modal-title">Manual <span>Price</span></div><button class="modal-close" onclick="closeModal('priceModal')">✕</button></div>
+  <div class="modal entry" style="width:420px;">
+    <div class="modal-header"><div class="modal-title">Enter <span>Price</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('priceModal')">✕</button></div>
     <div class="modal-body">
       <input type="hidden" id="priceItemId">
-      <div class="form-row"><label>Lowest Listed (£)</label><input type="number" id="priceLowest" step="0.01"></div>
-      <div class="form-row"><label>Last Sold (£)</label><input type="number" id="priceLastSold" step="0.01"></div>
-      <div class="form-row"><label>Avg 7d (£)</label><input type="number" id="priceAvg7d" step="0.01"></div>
+      <div><div class="e-item-name" id="priceItemName"></div><div class="e-item-sub">Used until the next price refresh</div></div>
+      <div class="form-row"><label for="priceLowest">Lowest listed</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="priceLowest" step="0.01" min="0" placeholder="0.00"></div></div>
+      <div class="form-row"><label for="priceLastSold">Last sold</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="priceLastSold" step="0.01" min="0" placeholder="0.00"></div></div>
+      <div class="form-row"><label for="priceAvg7d">7-day average</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="priceAvg7d" step="0.01" min="0" placeholder="0.00"></div></div>
     </div>
-    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('priceModal')">Cancel</button><button class="btn btn-primary" onclick="saveManualPrice()">Update</button></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('priceModal')">Cancel</button><button class="btn btn-primary" onclick="saveManualPrice()">Save price</button></div>
   </div>
 </div>
 
@@ -1883,34 +1954,21 @@ async function initStore() {
 
 <!-- Target Price Modal -->
 <div class="modal-overlay" id="targetModal">
-  <div class="modal" style="max-width:420px;">
-    <div class="modal-header">
-      <h3>🎯 Set Target Price</h3>
-      <button class="modal-close" onclick="document.getElementById('targetModal').classList.remove('open')">✕</button>
-    </div>
+  <div class="modal entry">
+    <div class="modal-header"><div class="modal-title">Target <span>Price</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('targetModal')">✕</button></div>
     <div class="modal-body">
       <input type="hidden" id="targetItemId">
-      <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:16px;" id="targetItemName"></div>
-      <div style="display:flex;gap:24px;margin-bottom:16px;">
-        <div><div style="font-size:10px;color:var(--text3);text-transform:uppercase;margin-bottom:4px;">Buy Price</div><div class="mono" id="targetBuyPrice" style="color:var(--text2);"></div></div>
-        <div><div style="font-size:10px;color:var(--text3);text-transform:uppercase;margin-bottom:4px;">Current Price</div><div class="mono" id="targetCurrentPrice" style="color:var(--text2);"></div></div>
+      <div><div class="e-item-name" id="targetItemName"></div><div class="e-item-sub">Bought at <span id="targetBuyPrice"></span> each, now <span id="targetCurrentPrice"></span></div></div>
+      <div class="form-row"><label for="targetPriceInput">Price you'd sell at</label><div class="e-money big"><span class="e-sym">£</span><input type="number" id="targetPriceInput" step="0.001" min="0" placeholder="0.00" oninput="updateTargetPreview()"></div></div>
+      <div><div class="e-label">Or set it from what you paid</div><div class="e-seg four"><button type="button" id="targetPreset25">+25%</button><button type="button" id="targetPreset50">+50%</button><button type="button" id="targetPreset100">+100%</button><button type="button" id="targetPreset200">+200%</button></div></div>
+      <div class="e-result">
+        <div class="e-result-top">
+          <div><div class="e-cap">Gain at that price</div><div class="e-big" id="targetGain">—</div><div class="e-pct" id="targetGainPct"></div></div>
+          <div><div class="e-cap">Price has to move</div><div class="e-big" id="targetDistance">—</div></div>
+        </div>
       </div>
-      <div style="margin-bottom:12px;">
-        <label class="form-label">Target Sell Price (£)</label>
-        <input type="number" step="0.001" min="0" id="targetPriceInput" class="form-input" placeholder="e.g. 1.50" oninput="updateTargetPreview()">
-      </div>
-      <div style="display:flex;gap:8px;margin-bottom:16px;">
-        <button id="targetPreset25" class="btn btn-secondary btn-sm">+25%</button>
-        <button id="targetPreset50" class="btn btn-secondary btn-sm">+50%</button>
-        <button id="targetPreset100" class="btn btn-secondary btn-sm">+100%</button>
-        <button id="targetPreset200" class="btn btn-secondary btn-sm">+200%</button>
-      </div>
-      <div id="targetPreview" style="background:var(--bg3);border-radius:8px;padding:10px 14px;min-height:36px;"></div>
     </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="clearTarget()">Clear Target</button>
-      <button class="btn btn-primary" onclick="saveTarget()">Save Target</button>
-    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="clearTarget()">Remove target</button><button class="btn btn-primary" onclick="saveTarget()">Save target</button></div>
   </div>
 </div>
 
