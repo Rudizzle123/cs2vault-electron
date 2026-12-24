@@ -1,25 +1,36 @@
 # CS2 Vault — Project State
 
-Last updated: 24 December 2026 (v3.14.1: Sell box cost and fee fixes) | Current version: v3.14.1
+Last updated: 24 December 2026 (v3.15.0: new look for the buy and sell windows) | Current version: v3.15.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.14.1 (24 Dec: Sell box fixes). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.15.0 (24 Dec: new look for the buy and sell windows; v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
-**Direction:** the app is Rudi's own cash-out and CGT tool. Selling it is not a current priority, so the launch gate below is parked.
+**Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. Current focus is a cleaner look, starting with the entry windows and then the rest of the app. Selling it is not a current priority, so the launch gate below is parked.
 
 **Still to confirm:** v3.14.0 opens on Rudi's PC with holdings unchanged.
 
 **Next up (Rudi picks):**
 1. **Cashout Planner (Phase 7)**, spec in `CASHOUT-PLANNER-BRIEF.md`. Update the brief first: Steam sales now count for CGT, so a routed item has two disposals (Steam sale, then bridge skin)
 2. **Dependency security updates:** `npm audit` on 22 Dec shows 24 advisories (1 critical, 14 high); 9 are in packages that ship with the app, none critical. Includes Electron, `electron-updater` and `steam-user`, so it needs a test build
-3. **Remaining audit items:** item thumbnails, SVG icons instead of emoji, larger text, right-aligned numbers, sticky headers, keyboard shortcuts, hiding the Pro preview toggle. Move the inline CSS into `src/styles.css` before visual work
+3. **Carry the new look on:** price alert, watchlist, bulk edit, bulk sell, manual price and target windows still have the old style. Reuse the `.modal.entry` classes
+4. **Remaining audit items:** item thumbnails, SVG icons instead of emoji, larger text, right-aligned numbers, sticky headers, keyboard shortcuts, hiding the Pro preview toggle. Move the inline CSS into `src/styles.css` before visual work
 
 ---
 
 ## What's Been Built (Complete)
+
+### v3.15.0 — New look for the buy and sell windows ✅
+Add/Edit Investment, Add More, Add/Edit Play Skin, Sell, List For Sale and Confirm Sold. No tax-engine, storage or fee-maths changes.
+
+- **Style:** one set of rules scoped to `.modal.entry` in `src/index.html`. Larger text, plain labels, one main button, live result panel. Other windows are untouched
+- **Sell:** price each is the main box, "Enter total received instead" is a link. Shows what you receive, profit and profit % (`showProfit()`, same formula as Net % in Trade History). List and Confirm Sold show the same
+- **Add Investment / Play Skin:** share `openEntryWindow(prefix, ...)` and friends (prefix `item` or `skin`). Market name, notes and tick boxes are under More options. The hint warns when no market name is set, since prices can't load without one. The item picture comes from the Steam search result and is not saved
+- **Steam label** now says "About 13% fee" (15% is on top of what the seller gets). `sell-listings.js` unchanged
+- **Fixed:** Sell in total mode with a blank total recorded the old per-unit price; a total left from the previous sale changed the next sale's price; Add More stayed open after saving, so a second click added the purchase twice
+- **Checked:** all four test files, plus each window driven in a browser with sample data. Steam item pictures could not be loaded there
 
 ### v3.14.1 — Sell box cost and fee fixes ✅
 - **Part sales of stock bought at several prices:** the Sell box recorded the average cost but used up the oldest lots, so later sales carried the wrong cost and the CGT summary inherited it. Both sell paths now share `takeFromHolding()`: cost sold + cost left = cost before, for pooling and FIFO

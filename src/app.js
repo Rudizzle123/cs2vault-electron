@@ -4500,7 +4500,36 @@ function openAddModal() {
   document.getElementById('itemSteamFunded').checked = false;
   const ccyEl = document.getElementById('itemBuyCcy');
   if (ccyEl) ccyEl.value = getDisplayCurrency();
-  openModal('itemModal');
+  openEntryWindow('item', false, 'Add to holdings');
+}
+// Shared by Add/Edit Investment (prefix 'item') and Add/Edit Play Skin (prefix 'skin')
+function openEntryWindow(prefix, editing, addLabel) {
+  document.getElementById(prefix + 'SaveBtn').textContent = editing ? 'Save changes' : addLabel;
+  document.getElementById(prefix + 'More').open = editing;
+  setEntryThumb(prefix, null);
+  updateEntryLink(prefix);
+  updateEntryTotal(prefix);
+  openModal(prefix + 'Modal');
+  document.querySelector('#' + prefix + 'Modal .modal-body').scrollTop = 0;
+  if (!editing) document.getElementById(prefix + 'Name').focus();
+}
+function setEntryThumb(prefix, icon) {
+  const img = document.getElementById(prefix + 'Thumb');
+  if (icon) img.src = icon; else img.removeAttribute('src');
+  img.style.display = icon ? '' : 'none';
+}
+// Prices are looked up by market name, so say when there isn't one
+function updateEntryLink(prefix) {
+  const hash = document.getElementById(prefix + 'MarketHash').value.trim();
+  const el = document.getElementById(prefix + 'LinkHint');
+  el.textContent = hash ? 'Prices from: ' + hash : 'Pick a match from the list so prices can load';
+  el.className = 'e-hint' + (hash ? '' : ' warn');
+}
+function updateEntryTotal(prefix) {
+  const qty = parseInt(document.getElementById(prefix + 'Qty').value) || 1;
+  const price = parseFloat(document.getElementById(prefix + 'BuyPrice').value) || 0;
+  const ccy = document.getElementById(prefix + 'BuyCcy').value || 'GBP';
+  document.getElementById(prefix + 'Total').textContent = curSymOf(ccy) + (qty * price).toFixed(2);
 }
 function openEditModal(id) {
   const item = holdings.find(h => h.id === id);
@@ -4524,7 +4553,7 @@ function openEditModal(id) {
   document.getElementById('itemNotes').value = item.notes || '';
   document.getElementById('itemIsTuf').checked = item.isTuf || false;
   document.getElementById('itemSteamFunded').checked = !!item.steamFunded;
-  openModal('itemModal');
+  openEntryWindow('item', true);
 }
 
 // ========================
@@ -4536,22 +4565,20 @@ function openTopupModal(id) {
   document.getElementById('topupId').value = id;
   document.getElementById('topupItemName').textContent = item.name;
 
-  // Show current position
-  document.getElementById('topupCurrQty').textContent   = item.qty.toLocaleString();
-  document.getElementById('topupCurrAvg').textContent   = `${fmtMoney(item.buyPrice, 3)}`;
-  document.getElementById('topupCurrTotal').textContent = `${fmtMoney((item.qty * item.buyPrice), 2)}`;
+  document.getElementById('topupSub').textContent =
+    'You hold ' + item.qty.toLocaleString() + ', average ' + fmtMoney(item.buyPrice, 3) + ' each, ' + fmtMoney(item.qty * item.buyPrice, 2) + ' in total';
 
   // Reset inputs
   document.getElementById('topupQty').value   = '';
   document.getElementById('topupPrice').value = '';
   document.getElementById('topupDate').value  = todayStr();
-  document.getElementById('topupPreview').style.display = 'none';
   const tcEl = document.getElementById('topupCcy');
   if (tcEl) tcEl.value = getDisplayCurrency();
   _topupCcyRate = null; // resolved lazily by updateTopupPreview / saveTopup
   onTopupCcyChange();
 
   openModal('topupModal');
+  document.getElementById('topupPrice').focus();
 }
 
 // Live ccy→GBP rate for the top-up preview (exact transaction-date rate fetched on save)
@@ -4576,30 +4603,24 @@ function updateTopupPreview() {
   const rate = ccy === 'GBP' ? 1 : _topupCcyRate;
   const addPrice = rate ? addPriceEntered * rate : 0; // GBP
 
-  if (addQty <= 0 || addPrice <= 0) {
-    document.getElementById('topupPreview').style.display = 'none';
-    return;
-  }
+  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  const ready = addQty > 0 && addPrice > 0;
+  const newQty   = item.qty + (ready ? addQty : 0);
+  const newTotal = item.qty * item.buyPrice + (ready ? addQty * addPrice : 0);
+  const newAvg   = newTotal / newQty;
+  set('topupAvgCap', ready ? 'New average price' : 'Average price');
+  set('topupTotalCap', ready ? 'New total invested' : 'Total invested');
+  set('topupNewAvg', fmtMoney(newAvg, 3));
+  set('topupNewTotal', fmtMoney(newTotal, 2));
+  set('topupNewQty', newQty.toLocaleString());
+  set('topupCost', ready ? fmtMoney(addQty * addPrice, 2) : '—');
 
-  const oldTotal  = item.qty * item.buyPrice;
-  const newTotal  = oldTotal + (addQty * addPrice);
-  const newQty    = item.qty + addQty;
-  const newAvg    = newTotal / newQty;
-  const priceDiff = addPrice - item.buyPrice;
-  const diffPct   = (priceDiff / item.buyPrice * 100);
-
-  document.getElementById('topupNewQty').textContent   = newQty.toLocaleString();
-  document.getElementById('topupNewAvg').textContent   = `${fmtMoney(newAvg, 3)}`;
-  document.getElementById('topupNewTotal').textContent = `${fmtMoney(newTotal, 2)}`;
-
-  const direction = priceDiff > 0 ? 'above' : priceDiff < 0 ? 'below' : 'at';
-  const diffColor = priceDiff < 0 ? 'var(--green)' : priceDiff > 0 ? 'var(--red)' : 'var(--text3)';
-  document.getElementById('topupAvgNote').innerHTML =
-    `Buying <strong>${addQty.toLocaleString()}</strong> units at ${fmtMoney(addPrice, 3)} — ` +
-    `<span style="color:${diffColor};">${Math.abs(diffPct).toFixed(1)}% ${direction} your current avg</span>. ` +
-    `Avg cost basis moves from ${fmtMoney(item.buyPrice, 3)} → ${fmtMoney(newAvg, 3)}.`;
-
-  document.getElementById('topupPreview').style.display = 'block';
+  const note = document.getElementById('topupAvgNote');
+  const diffPct = ready && item.buyPrice > 0 ? (addPrice - item.buyPrice) / item.buyPrice * 100 : null;
+  note.textContent = diffPct == null ? ''
+    : Math.abs(diffPct) < 0.05 ? 'Same as your average'
+    : Math.abs(diffPct).toFixed(1) + '% ' + (diffPct > 0 ? 'above' : 'below') + ' your average';
+  note.className = diffPct == null || Math.abs(diffPct) < 0.05 ? '' : diffPct < 0 ? 'positive' : 'negative';
 }
 
 async function saveTopup() {
@@ -4644,7 +4665,7 @@ async function saveTopup() {
   const _topupDiff = _logDiff(_topupBefore, _logSnapshot(target));
   logActivity('edit', 'holding', _logSnapshot(target),
     _topupDiff.length ? _topupDiff : [{ field: 'Top-up', from: '', to: '+' + addQty + ' @ ' + fmtMoney(addPrice, 3) }]);
-  renderHoldings();
+  renderHoldings(); updateStats(); closeModal('topupModal');
   toast(`Added ${addQty.toLocaleString()} × ${target.name} @ ${fmtMoney(addPrice, 3)} — new avg ${fmtMoney(newAvg, 3)}`, 'success');
 }
 
@@ -4817,11 +4838,25 @@ function saveBulkEdit() {
   renderHoldings(); updateStats(); updateBulkBar();
   toast(touched + ' holdings updated', 'success');
 }
+// Start every sale clean: per-unit entry, nothing left over from the last one
+function resetSellWindow(item, title) {
+  _sellMode = 'perunit';
+  _sellPriceBeforeTotal = null;
+  document.getElementById('sellItemName').textContent = title;
+  document.getElementById('sellItemSub').textContent =
+    'You hold ' + item.qty.toLocaleString() + ', bought at ' + fmtMoney(item.buyPrice, 3) + ' each';
+}
+function sellAllUnits() {
+  const item = findSellItem(document.getElementById('sellItemId').value);
+  if (!item) return;
+  document.getElementById('sellQty').value = item.qty;
+  updateSellCalc();
+}
 function openSellModal(id) {
   const item = holdings.find(h => h.id === id);
   if (!item) return;
   document.getElementById('sellItemId').value = id;
-  document.getElementById('sellItemName').value = item.name;
+  resetSellWindow(item, item.name);
   document.getElementById('sellQty').value = item.qty;
   document.getElementById('sellQty').max = item.qty;
   document.getElementById('sellPrice').value = getBestPrice(item) ? (getBestPrice(item) * _displayRate).toFixed(2) : '';
@@ -4831,11 +4866,11 @@ function openSellModal(id) {
   setSellPlatform('csfloat');
   setSellMode('perunit');
   document.getElementById('sellTotalReceived').value = '';
-  document.getElementById('sellReverseCalc').style.display = 'none';
   const scEl = document.getElementById('sellCcy');
   if (scEl) scEl.value = getDisplayCurrency();
   onSellCcyChange();
   openModal('sellModal');
+  document.getElementById('sellPrice').select();
 }
 
 // Live ccy→GBP rate for sell previews (exact transaction-date rate fetched on confirm)
@@ -4861,6 +4896,7 @@ async function resolveSellFx(sellDate) {
 
 let _sellFeePercent = 2;
 let _sellMode = 'perunit'; // 'perunit' or 'total'
+let _sellPriceBeforeTotal = null; // price typed before switching to 'total', put back if no total is entered
 let _currentSellPlatform = 'csfloat'; // track selected platform for CGT persistence
 
 // Look up item from holdings or skins (for sell modal)
@@ -4892,55 +4928,81 @@ function setSellPlatform(plat) {
 }
 
 function setSellMode(mode) {
+  const priceEl = document.getElementById('sellPrice');
+  const totalEl = document.getElementById('sellTotalReceived');
+  if (mode === 'total' && _sellMode !== 'total') { _sellPriceBeforeTotal = priceEl.value; totalEl.value = ''; }
+  if (mode === 'perunit' && _sellMode === 'total' && !(parseFloat(totalEl.value) > 0)) priceEl.value = _sellPriceBeforeTotal || '';
+  const changed = _sellMode !== mode;
   _sellMode = mode;
-  document.querySelectorAll('.sell-mode-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('sellMode' + mode.charAt(0).toUpperCase() + mode.slice(1)).classList.add('active');
-  document.getElementById('sellPerunitRow').style.display = mode === 'perunit' ? '' : 'none';
-  document.getElementById('sellTotalRow').style.display = mode === 'total' ? '' : 'none';
-  document.getElementById('sellReverseCalc').style.display = 'none';
-  if (mode === 'total') updateSellFromTotal();
+  const total = mode === 'total';
+  priceEl.style.display = total ? 'none' : '';
+  totalEl.style.display = total ? '' : 'none';
+  const label = document.getElementById('sellPriceLabel');
+  label.textContent = total ? 'Total received, after fees' : 'Price each, before fees';
+  label.htmlFor = total ? 'sellTotalReceived' : 'sellPrice';
+  document.getElementById('sellModeLink').textContent = total ? 'Enter price each instead' : 'Enter total received instead';
+  document.getElementById('calcEachWrap').style.display = total ? '' : 'none';
+  if (total) updateSellFromTotal();
   else updateSellCalc();
+  if (changed) (total ? totalEl : priceEl).focus();
 }
 
-function updateSellFromTotal() {
-  const rawId = document.getElementById('sellItemId').value;
-  const item = findSellItem(rawId);
-  if (!item) return;
-  const qty = parseInt(document.getElementById('sellQty').value) || 1;
-  const totalReceived = parseFloat(document.getElementById('sellTotalReceived').value) || 0;
-  const fee = _sellFeePercent;
-  const reverseEl = document.getElementById('sellReverseCalc');
+// Profit in GBP and as a share of cost (same as Net % in Trade History).
+// profit null = exchange rate not loaded.
+function showProfit(profitId, pctId, hasPrice, profit, cost) {
+  const colour = (profit || 0) >= 0 ? 'positive' : 'negative';
+  const pe = document.getElementById(profitId), pc = document.getElementById(pctId);
+  pe.textContent = !hasPrice ? '—' : profit == null ? '…' : (profit >= 0 ? '+' : '') + fmtGBP(profit);
+  pe.className = 'e-big ' + (hasPrice ? colour : '');
+  const pct = hasPrice && profit != null && cost > 0 ? profit / cost * 100 : null;
+  pc.textContent = pct == null ? '' : (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+  pc.className = 'e-pct ' + colour;
+}
+// Live rate to GBP for the List and Confirm Sold previews. Fetched once, then kept.
+const _previewRates = { GBP: 1 };
+function previewRate(ccy, redraw) {
+  if (_previewRates[ccy]) return _previewRates[ccy];
+  getRate(ccy, 'GBP').then(r => { if (r) { _previewRates[ccy] = r; redraw(); } }).catch(() => {});
+  return null;
+}
+
+// Draws the result panel. Money is in the entry currency; profit and cost are GBP.
+function showSellResult(item, qty, gross, net) {
   const ccy = getSellCcy();
   const sym = curSymOf(ccy);
   const rate = ccy === 'GBP' ? 1 : _sellCcyRate;
+  const cost = item.buyPrice * qty;
+  // Profit is accounting-real: convert proceeds to GBP vs GBP cost basis
+  const profit = rate != null ? net * rate - cost : null;
+  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  set('calcGross', sym + gross.toFixed(2));
+  set('calcFee', sym + (gross - net).toFixed(2));
+  set('calcNet', sym + net.toFixed(2));
+  set('calcCost', fmtGBP(cost));
+  set('calcEach', sym + (gross / qty).toFixed(3));
+  showProfit('calcProfit', 'calcPct', gross > 0, profit, cost);
+  const over = qty > item.qty;
+  const hint = document.getElementById('sellQtyHint');
+  hint.textContent = over ? 'You only hold ' + item.qty.toLocaleString() : (item.qty - qty).toLocaleString() + ' left after this sale';
+  hint.className = 'e-hint' + (over ? ' bad' : '');
+}
 
+function updateSellFromTotal() {
+  const item = findSellItem(document.getElementById('sellItemId').value);
+  if (!item) return;
+  const qty = parseInt(document.getElementById('sellQty').value) || 1;
+  const totalReceived = parseFloat(document.getElementById('sellTotalReceived').value) || 0;
   if (totalReceived <= 0 || qty <= 0) {
-    reverseEl.style.display = 'none';
-    document.getElementById('calcGross').textContent = sym + '0.00';
-    document.getElementById('calcFee').textContent = '-' + sym + '0.00';
-    const pe = document.getElementById('calcProfit');
-    pe.textContent = '£0.00'; pe.className = 'sold-col-val';
+    // No total yet: clear the hidden price too, so confirming can't record an old one
+    document.getElementById('sellPrice').value = '';
+    showSellResult(item, qty, 0, 0);
     return;
   }
-
   // Work back from what was received to the sale price (all in entry currency)
-  const gross = sellListings.priceFromNet(_currentSellPlatform, totalReceived / qty, fee) * qty;
-  const feeAmt = gross - totalReceived;
-  const perUnit = gross / qty;
-  // Profit is accounting-real: convert proceeds to GBP vs GBP cost basis
-  const profit = rate != null ? (totalReceived * rate) - (item.buyPrice * qty) : null;
-
+  const gross = sellListings.priceFromNet(_currentSellPlatform, totalReceived / qty, _sellFeePercent) * qty;
   // Set the hidden per-unit price so confirmSell works (entry currency — converted on confirm)
-  document.getElementById('sellPrice').value = perUnit.toFixed(4);
-
-  reverseEl.style.display = '';
-  reverseEl.innerHTML = `You received <strong>${sym}${totalReceived.toFixed(2)}</strong> after ${_currentSellPlatform === 'steam' ? 'Steam' : fee + '%'} fee → Gross: ${sym}${gross.toFixed(2)} → Per unit: <strong>${sym}${perUnit.toFixed(3)}</strong>`;
-
-  document.getElementById('calcGross').textContent = `${sym}${gross.toFixed(2)}`;
-  document.getElementById('calcFee').textContent = `-${sym}${feeAmt.toFixed(2)}`;
-  const pe = document.getElementById('calcProfit');
-  pe.textContent = profit == null ? '…' : `${profit >= 0 ? '+' : ''}${fmtGBP(profit)}`;
-  pe.className = `sold-col-val ${(profit || 0) >= 0 ? 'positive' : 'negative'}`;
+  document.getElementById('sellPrice').value = (gross / qty).toFixed(4);
+  showSellResult(item, qty, gross, totalReceived);
 }
 
 // What the seller gets in total, in the entry currency. A typed-in total is used as is.
@@ -4951,21 +5013,11 @@ function sellNetTotal(price, qty) {
 
 function updateSellCalc() {
   if (_sellMode === 'total') { updateSellFromTotal(); return; }
-  const rawId = document.getElementById('sellItemId').value;
-  const item = findSellItem(rawId);
+  const item = findSellItem(document.getElementById('sellItemId').value);
   if (!item) return;
   const qty = parseInt(document.getElementById('sellQty').value) || 1;
-  const sp = parseFloat(document.getElementById('sellPrice').value) || 0;
-  const ccy = getSellCcy();
-  const sym = curSymOf(ccy);
-  const rate = ccy === 'GBP' ? 1 : _sellCcyRate;
-  const gross = sp * qty, feeAmt = gross - sellNetTotal(sp, qty);
-  const profit = rate != null ? (gross - feeAmt) * rate - (item.buyPrice * qty) : null;
-  document.getElementById('calcGross').textContent = `${sym}${gross.toFixed(2)}`;
-  document.getElementById('calcFee').textContent = `-${sym}${feeAmt.toFixed(2)}`;
-  const pe = document.getElementById('calcProfit');
-  pe.textContent = profit == null ? '…' : `${profit >= 0 ? '+' : ''}${fmtGBP(profit)}`;
-  pe.className = `sold-col-val ${(profit || 0) >= 0 ? 'positive' : 'negative'}`;
+  const price = parseFloat(document.getElementById('sellPrice').value) || 0;
+  showSellResult(item, qty, price * qty, sellNetTotal(price, qty));
 }
 async function confirmSell() {
   const id = document.getElementById('sellItemId').value;
@@ -5047,8 +5099,10 @@ function openListModal(holdingId, listingId) {
   const el = id => document.getElementById(id);
   el('listHoldingId').value = holdingId;
   el('listListingId').value = l ? l.id : '';
-  el('listItemName').value = item.name;
-  el('listQtyLabel').textContent = 'Quantity (up to ' + free + ')';
+  el('listModalTitle').innerHTML = l ? 'Edit <span>Listing</span>' : 'List <span>For Sale</span>';
+  el('listSaveBtn').textContent = l ? 'Save changes' : 'List for sale';
+  el('listItemName').textContent = item.name;
+  el('listItemSub').textContent = 'You hold ' + item.qty.toLocaleString() + ', bought at ' + fmtMoney(item.buyPrice, 3) + ' each';
   el('listQty').value = l ? l.qty : free;
   el('listCcy').value = l ? l.currency : getDisplayCurrency();
   el('listFee').value = l && l.platform === 'custom' ? l.feePercent : 2;
@@ -5057,6 +5111,7 @@ function openListModal(holdingId, listingId) {
   el('listPrice').value = l ? l.price : market ? (market * _displayRate).toFixed(2) : '';
   setListPlatform(platform);
   openModal('listModal');
+  el('listPrice').select();
 }
 
 function setListPlatform(platform) {
@@ -5070,12 +5125,37 @@ function _listFee() {
   return _listPlatform === 'custom' ? Number(document.getElementById('listFee').value) || 0 : _listPlatform === 'steam' ? 15 : 2;
 }
 
+// Units of this holding not already on another listing
+function _listFree(item) {
+  return item.qty - sellListings.listedQty(loadListings(), item.id, document.getElementById('listListingId').value);
+}
+function listAllUnits() {
+  const item = holdings.find(h => h.id === document.getElementById('listHoldingId').value);
+  if (!item) return;
+  document.getElementById('listQty').value = _listFree(item);
+  updateListCalc();
+}
+
 function updateListCalc() {
-  const sym = curSymOf(document.getElementById('listCcy').value);
+  const item = holdings.find(h => h.id === document.getElementById('listHoldingId').value);
+  if (!item) return;
+  const ccy = document.getElementById('listCcy').value;
+  const sym = curSymOf(ccy);
   const qty = Number(document.getElementById('listQty').value) || 0;
-  const each = sellListings.netPerUnit(_listPlatform, Number(document.getElementById('listPrice').value), _listFee());
-  document.getElementById('listEach').textContent = sym + each.toFixed(2);
-  document.getElementById('listTotal').textContent = sym + (each * qty).toFixed(2);
+  const price = Number(document.getElementById('listPrice').value) || 0;
+  const each = sellListings.netPerUnit(_listPlatform, price, _listFee());
+  const cost = item.buyPrice * qty;
+  const rate = previewRate(ccy, updateListCalc);
+  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  set('listEach', sym + each.toFixed(2));
+  set('listTotal', sym + (each * qty).toFixed(2));
+  set('listFeeAmt', sym + ((price - each) * qty).toFixed(2));
+  set('listCost', fmtGBP(cost));
+  showProfit('listProfit', 'listPct', price > 0 && qty > 0, rate ? each * qty * rate - cost : null, cost);
+  const free = _listFree(item);
+  const hint = document.getElementById('listQtyHint');
+  hint.textContent = qty > free ? 'Only ' + free + ' left to list' : (free - qty).toLocaleString() + ' not listed';
+  hint.className = 'e-hint' + (qty > free ? ' bad' : '');
 }
 
 function saveListing() {
@@ -5112,7 +5192,8 @@ function openSoldModal(id) {
   const item = l && holdings.find(h => h.id === l.holdingId);
   if (!item) return;
   document.getElementById('soldListingId').value = id;
-  document.getElementById('soldIntro').textContent = item.name + ': ' + l.qty + ' listed on ' + PLATFORM_NAMES[l.platform] + ' at ' + curSymOf(l.currency) + l.price.toFixed(2);
+  document.getElementById('soldItemName').textContent = item.name;
+  document.getElementById('soldIntro').textContent = l.qty + ' listed on ' + PLATFORM_NAMES[l.platform] + ' at ' + curSymOf(l.currency) + l.price.toFixed(2);
   document.getElementById('soldDate').value = todayStr();
   _soldLines = [{ qty: Math.min(l.qty, item.qty), price: l.price }];
   renderSoldLines();
@@ -5129,9 +5210,9 @@ function addSoldLine() {
 function renderSoldLines() {
   document.getElementById('soldLines').innerHTML = _soldLines.map((s, i) =>
     '<div class="sold-line"><input type="number" min="1" step="1" aria-label="Quantity sold" value="' + (s.qty || '') + '" oninput="editSoldLine(' + i + ',\'qty\',this.value)">' +
-    '<span>at</span><input type="number" min="0" step="0.01" aria-label="Price each before fees" value="' + (s.price || '') + '" oninput="editSoldLine(' + i + ',\'price\',this.value)">' +
+    '<input type="number" min="0" step="0.01" aria-label="Price each before fees" value="' + (s.price || '') + '" oninput="editSoldLine(' + i + ',\'price\',this.value)">' +
     '<span class="mono" id="soldLineNet' + i + '"></span>' +
-    '<button class="btn btn-secondary btn-sm" title="Remove this line" onclick="_soldLines.splice(' + i + ',1);renderSoldLines()"' + (_soldLines.length < 2 ? ' style="visibility:hidden;"' : '') + '>✕</button></div>').join('');
+    '<button type="button" class="e-x" title="Remove this line" aria-label="Remove this line" onclick="_soldLines.splice(' + i + ',1);renderSoldLines()"' + (_soldLines.length < 2 ? ' style="visibility:hidden;"' : '') + '>✕</button></div>').join('');
   updateSoldCalc();
 }
 
@@ -5144,15 +5225,23 @@ function _soldPlan() {
 }
 
 function updateSoldCalc() {
-  const { l, plan } = _soldPlan();
+  const { l, item, plan } = _soldPlan();
+  if (!l) return;
   const sym = curSymOf(l.currency);
   _soldLines.forEach((s, i) => {
-    document.getElementById('soldLineNet' + i).textContent = 'get ' + sym + sellListings.netPerUnit(l.platform, s.price, l.feePercent).toFixed(2) + ' each';
+    document.getElementById('soldLineNet' + i).textContent = sym + sellListings.netPerUnit(l.platform, s.price, l.feePercent).toFixed(2);
   });
-  const sum = document.getElementById('soldSummary');
   const btn = document.getElementById('soldConfirm');
-  sum.textContent = plan.error || 'You get ' + sym + plan.net.toFixed(2) + ' after fees' + (plan.left ? ' · ' + plan.left + ' stay listed' : '');
-  sum.style.color = plan.error ? 'var(--red)' : '';
+  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  const ok = !plan.error;
+  const cost = ok ? item.buyPrice * plan.qty : 0;
+  const rate = previewRate(l.currency, updateSoldCalc);
+  set('soldNet', ok ? sym + plan.net.toFixed(2) : '—');
+  set('soldFee', ok ? sym + plan.lines.reduce((t, x) => t + x.fee, 0).toFixed(2) : '—');
+  set('soldCost', ok ? fmtGBP(cost) : '—');
+  set('soldLeft', ok ? plan.left : '—');
+  set('soldError', plan.error || '');
+  showProfit('soldProfit', 'soldPct', ok, ok && rate ? plan.net * rate - cost : null, cost);
   btn.disabled = !!plan.error;
   btn.textContent = plan.error ? 'Confirm sold' : 'Confirm ' + plan.qty + ' sold';
 }
@@ -6197,7 +6286,7 @@ function openAddSkinModal() {
   document.getElementById('skinBuyPrice').value = '';
   const scc = document.getElementById('skinBuyCcy');
   if (scc) scc.value = getDisplayCurrency();
-  openModal('skinModal');
+  openEntryWindow('skin', false, 'Add to Play Skins');
 }
 
 function openEditSkinModal(id) {
@@ -6217,7 +6306,7 @@ function openEditSkinModal(id) {
     if (scc2) scc2.value = 'GBP';
   }
   document.getElementById('skinMarketHash').value = skin.marketHash || '';
-  openModal('skinModal');
+  openEntryWindow('skin', true);
 }
 
 async function saveSkin() {
@@ -6269,19 +6358,19 @@ function openSellSkinModal(id) {
   if (!skin) return;
   // Reuse the main sell modal but track that it's a skin sale
   document.getElementById('sellItemId').value = 'skin:' + id;
-  document.getElementById('sellItemName').value = skin.name + ' (Play Skin)';
+  resetSellWindow(skin, skin.name + ' (Play Skin)');
   document.getElementById('sellQty').value = skin.qty;
   document.getElementById('sellQty').max = skin.qty;
   document.getElementById('sellPrice').value = getBestPrice(skin) ? (getBestPrice(skin) * _displayRate).toFixed(2) : '';
   document.getElementById('sellDate').value = todayStr();
   document.getElementById('sellTotalReceived').value = '';
-  document.getElementById('sellReverseCalc').style.display = 'none';
   const scEl2 = document.getElementById('sellCcy');
   if (scEl2) scEl2.value = getDisplayCurrency();
   setSellPlatform('csfloat');
   setSellMode('perunit');
   onSellCcyChange();
   openModal('sellModal');
+  document.getElementById('sellPrice').select();
 }
 
 // Override confirmSell to handle both holdings and skins
@@ -6770,6 +6859,7 @@ function attachSteamAutocomplete(inputId, opts) {
         if (typeEl.options[i].value === inferred) { typeEl.value = inferred; break; }
       }
     }
+    if (opts.onSelect) opts.onSelect(item);
     hide();
   }
 
@@ -6846,12 +6936,13 @@ function attachSteamAutocomplete(inputId, opts) {
 }
 
 function initSteamAutocomplete() {
+  const onPicked = function(prefix) { return function(item) { setEntryThumb(prefix, item.icon); updateEntryLink(prefix); }; };
   // Holdings add/edit modal — both the name and hash fields search
-  attachSteamAutocomplete('itemName',       { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding' });
-  attachSteamAutocomplete('itemMarketHash', { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding' });
+  attachSteamAutocomplete('itemName',       { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
+  attachSteamAutocomplete('itemMarketHash', { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
   // Play skin modal
-  attachSteamAutocomplete('skinName',       { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin' });
-  attachSteamAutocomplete('skinMarketHash', { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin' });
+  attachSteamAutocomplete('skinName',       { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin', onSelect: onPicked('skin') });
+  attachSteamAutocomplete('skinMarketHash', { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin', onSelect: onPicked('skin') });
 }
 
 async function runCaseIntelligence() {
