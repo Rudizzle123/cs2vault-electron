@@ -3105,6 +3105,25 @@ function consumeLotsInPlace(h, qty, method) {
   recalcHoldingFromLots(h);
 }
 
+// Take `qty` sold units out of a holding and return what each of them cost.
+// Pooling: the average, and the units left keep that same average.
+// FIFO/specific: the actual cost of the lots used up.
+// Either way, cost sold + cost left = cost before.
+function takeFromHolding(h, qty) {
+  const method = getCostBasisMethod();
+  const avg = h.buyPrice, costBefore = h.buyPrice * h.qty;
+  // Lots that don't add up to the holding's quantity would lose units here, so rebuild them
+  if (Math.abs(ensureLots(h).reduce((a, l) => a + l.qty, 0) - h.qty) > 1e-6) { h.lots = null; ensureLots(h); }
+  consumeLotsInPlace(h, qty, method);
+  if (!h.lots.length) { h.qty = 0; return avg; }
+  if (method === 'pooling') {
+    h.lots.forEach(l => { l.unitCost = avg; });
+    recalcHoldingFromLots(h);
+    return avg;
+  }
+  return +((costBefore - h.buyPrice * h.qty) / qty).toFixed(6);
+}
+
 // Recompute a holding's derived qty + weighted-average buyPrice from its lots.
 // Called after any lot mutation (add / top-up). Keeps every legacy read correct.
 function recalcHoldingFromLots(h) {
@@ -3931,9 +3950,9 @@ function updateCashOutCalc() {
     return;
   }
 
-  // Step 1: Sell on Steam (15% fee)
-  const steamTax = steamSell * 0.15;
-  const steamWallet = steamSell - steamTax;
+  // Step 1: Sell on Steam (Steam's real fee, see sell-listings.js)
+  const steamWallet = sellListings.netPerUnit('steam', steamSell);
+  const steamTax = steamSell - steamWallet;
 
   // Step 2: Buy skin on Steam with wallet balance
   const skinBuyPrice = steamWallet; // You spend your full wallet
@@ -3958,7 +3977,7 @@ function updateCashOutCalc() {
         <div class="co-step-val">${fmtGBP(steamSell, 2)}</div>
       </div>
       <div class="co-step">
-        <div class="co-step-label"><span class="co-step-fee">Steam fee (15%)</span></div>
+        <div class="co-step-label"><span class="co-step-fee">Steam fee</span></div>
         <div class="co-step-fee">-${fmtGBP(steamTax, 2)}</div>
       </div>
       <div class="co-step">
@@ -4860,7 +4879,8 @@ function setSellPlatform(plat) {
   if (plat === 'custom') {
     document.getElementById('sellPlatCustom').classList.add('active');
     document.getElementById('sellFeeRow').style.display = '';
-    _sellFeePercent = parseFloat(document.getElementById('sellFee').value) || 2;
+    const typed = parseFloat(document.getElementById('sellFee').value);
+    _sellFeePercent = typed >= 0 && typed < 100 ? typed : 2;
   } else {
     document.getElementById('sellPlat' + plat.charAt(0).toUpperCase() + plat.slice(1)).classList.add('active');
     document.getElementById('sellFeeRow').style.display = 'none';
@@ -4964,19 +4984,12 @@ async function confirmSell() {
   const _netRealised = sellNet * fx.fxRate;
   const _feeAmount = _gross - _netRealised;
   const feePercent = _currentSellPlatform === 'steam' ? +(_feeAmount / _gross * 100).toFixed(4) : _sellFeePercent;
-  tradeHistory.push({ id: uid(), name: item.name, type: item.type, qty, buyPrice: item.buyPrice, sellPrice, sellDate, feePercent, platform: _currentSellPlatform, gross: _gross, feeAmount: _feeAmount, netRealised: _netRealised, origCurrency: fx.ccy, origAmount: sellPriceEntered, fxRate: fx.fxRate, bridge: !!item.steamFunded });
+  const buyPrice = takeFromHolding(item, qty);
+  tradeHistory.push({ id: uid(), name: item.name, type: item.type, qty, buyPrice, sellPrice, sellDate, feePercent, platform: _currentSellPlatform, gross: _gross, feeAmount: _feeAmount, netRealised: _netRealised, origCurrency: fx.ccy, origAmount: sellPriceEntered, fxRate: fx.fxRate, bridge: !!item.steamFunded });
   saveHistory(tradeHistory);
-  if (qty >= item.qty) holdings = holdings.filter(h => h.id !== id);
-  else {
-    // Partial sell: reduce qty AND consume lots per the active method so the
-    // remaining lot structure stays correct for future pooling/FIFO matching.
-    item.qty -= qty;
-    if (Array.isArray(item.lots) && item.lots.length) {
-      consumeLotsInPlace(item, qty, getCostBasisMethod());
-    }
-  }
+  if (item.qty <= 0) holdings = holdings.filter(h => h.id !== id);
   saveData(holdings); renderHoldings(); renderHistory(); updateStats(); closeModal('sellModal');
-  const net = _netRealised - (item.buyPrice * qty);
+  const net = _netRealised - (buyPrice * qty);
   toast(`Sold! Net: ${net >= 0 ? '+' : ''}${fmtGBP(net)}`, net >= 0 ? 'success' : 'info');
 }
 // ========================
@@ -5161,21 +5174,7 @@ async function confirmSold() {
     return;
   }
 
-  // Cost of the units sold. Pooling: the average, and the units left keep that
-  // same average. FIFO/specific: the actual cost of the lots used up.
-  // Either way, cost sold + cost left = cost before.
-  const method = getCostBasisMethod();
-  const poolAvg = item.buyPrice, costBefore = item.buyPrice * item.qty;
-  // Lots that don't add up to the holding's quantity would lose units here, so rebuild them
-  if (Math.abs(ensureLots(item).reduce((a, x) => a + x.qty, 0) - item.qty) > 1e-6) { item.lots = null; ensureLots(item); }
-  consumeLotsInPlace(item, plan.qty, method);
-  let buyPrice = poolAvg;
-  if (item.lots.length) {
-    if (method === 'pooling') {
-      item.lots.forEach(x => { x.unitCost = poolAvg; });
-      recalcHoldingFromLots(item);
-    } else buyPrice = +((costBefore - item.buyPrice * item.qty) / plan.qty).toFixed(6);
-  }
+  const buyPrice = takeFromHolding(item, plan.qty);
 
   tradeHistory = loadHistory();
   plan.lines.forEach(s => {
@@ -5185,7 +5184,7 @@ async function confirmSold() {
       origCurrency: ccy, origAmount: s.price, fxRate: rate, bridge: !!item.steamFunded });
   });
   saveHistory(tradeHistory);
-  if (!item.lots.length) holdings = holdings.filter(h => h.id !== item.id);
+  if (item.qty <= 0) holdings = holdings.filter(h => h.id !== item.id);
   saveData(holdings);
   saveListings(loadListings().map(x => x.id === l.id ? { ...x, qty: plan.left } : x).filter(x => x.qty > 0));
 

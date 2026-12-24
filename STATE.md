@@ -1,21 +1,16 @@
 # CS2 Vault — Project State
 
-Last updated: 22 December 2026 (v3.14.0: Selling tab, correct Steam fee) | Current version: v3.14.0
+Last updated: 24 December 2026 (v3.14.1: Sell box cost and fee fixes) | Current version: v3.14.1
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.14.0. Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.14.1 (24 Dec: Sell box fixes). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own cash-out and CGT tool. Selling it is not a current priority, so the launch gate below is parked.
 
 **Still to confirm:** v3.14.0 opens on Rudi's PC with holdings unchanged.
-
-**Known bugs, awaiting Rudi's OK to fix:**
-- **Normal Sell box, stock bought at more than one price:** a part sale records the average cost but uses up the oldest lots, so the units left carry the wrong average. Total cost is then off (10 at £1 + 10 at £2, sold 10 and 10, records £35 not £30), and the CGT summary inherits it. The Selling tab does not have this. Past sales may need checking
-- **Normal Sell box, Custom platform:** typing a new fee % is ignored until Custom is clicked again (`_sellFeePercent` is only read in `setSellPlatform`)
-- The Cash Out Calculator still takes a flat 15% off Steam sales
 
 **Next up (Rudi picks):**
 1. **Cashout Planner (Phase 7)**, spec in `CASHOUT-PLANNER-BRIEF.md`. Update the brief first: Steam sales now count for CGT, so a routed item has two disposals (Steam sale, then bridge skin)
@@ -26,12 +21,17 @@ Last updated: 22 December 2026 (v3.14.0: Selling tab, correct Steam fee) | Curre
 
 ## What's Been Built (Complete)
 
+### v3.14.1 — Sell box cost and fee fixes ✅
+- **Part sales of stock bought at several prices:** the Sell box recorded the average cost but used up the oldest lots, so later sales carried the wrong cost and the CGT summary inherited it. Both sell paths now share `takeFromHolding()`: cost sold + cost left = cost before, for pooling and FIFO
+- **Custom fee %** in the Sell box applies as you type, and 0% is allowed
+- **Cash Out Calculator** uses Steam's real fee instead of a flat 15%
+
 ### v3.14.0 — Selling tab + correct Steam fee ✅
 Replaces Rudi's spreadsheet notes of what he is selling. Published without a test build, at Rudi's request.
 
 - **Data:** new key `cs2vault_sell_listings`: `[{ id, holdingId, name, date, qty, price, currency, platform, feePercent }]`. In `STORE_KEYS`, backup, restore and Clear All. Listings never affect stock, value or tax
 - **Flow:** List (Holdings row) → Selling tab → Sold. `confirmSold()` writes one trade per price line, reduces the holding and the listing. Selling or deleting the stock another way leaves the listing in place with a warning; nothing is removed silently
-- **Cost basis in `confirmSold()`:** cost sold + cost left = cost before. Pooling sets the remaining lots to the pool average; FIFO/specific records the cost of the lots used
+- **Cost basis:** see `takeFromHolding()` (v3.14.1)
 - **Steam fee:** 5% + 10% on top of what the seller gets, each rounded down with a 1p minimum, per item (`src/sell-listings.js`). Used by the Selling tab and both Sell box paths. `feePercent` on Steam trades is now the real share of the price (about 13%). Past sales were not changed
 - "Total received after fees" is now saved exactly as typed, and changing the quantity in that mode recalculates
 - **Tests:** `test-sell-listings.js` (24), added to both workflows
