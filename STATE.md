@@ -1,21 +1,21 @@
 # CS2 Vault — Project State
 
-Last updated: 24 December 2026 (v3.16.0: new look for five tabs) | Current version: v3.16.0
+Last updated: 24 December 2026 (v3.17.0: new look finished) | Current version: v3.17.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.16.0 (24 Dec: new look for Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.17.0 (24 Dec: new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
-**Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. Current focus is a cleaner look, starting with the entry windows and then the rest of the app. Selling it is not a current priority, so the launch gate below is parked.
+**Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
 **Still to confirm:** v3.14.0 opens on Rudi's PC with holdings unchanged.
 
 **Next up (Rudi picks):**
 1. **Cashout Planner (Phase 7)**, spec in `CASHOUT-PLANNER-BRIEF.md`. Update the brief first: Steam sales now count for CGT, so a routed item has two disposals (Steam sale, then bridge skin)
 2. **Dependency security updates:** `npm audit` on 22 Dec shows 24 advisories (1 critical, 14 high); 9 are in packages that ship with the app, none critical. Includes Electron, `electron-updater` and `steam-user`, so it needs a test build
-3. **Finish the new look:** Analytics, Case Intel and Settings tabs, then the Steam import, storage unit, bulk sell, cash out, activity log, price history and setup windows. Tabs: add `neo` to the `.tab-panel`. Windows: `.modal.entry`
+3. **Left over from the new look:**
    - **Watchlist prices** never update with the main refresh (`refreshWatchlistPrices()` is not called anywhere). The tab now says so. Rudi has been offered automatic updates, not decided
    - **Item pictures in Holdings** need a saved picture per item. Fetching them from Steam competes with price refreshes, so do it as its own update
 4. **Remaining audit items:** item thumbnails, keyboard shortcuts, hiding the Pro preview toggle. Move the inline CSS into `src/styles.css` before visual work
@@ -23,6 +23,15 @@ Last updated: 24 December 2026 (v3.16.0: new look for five tabs) | Current versi
 ---
 
 ## What's Been Built (Complete)
+
+### v3.17.0 — New look finished: Analytics, Case Intel, Settings, remaining windows ✅
+Also both imports, storage units, bulk sell, cash out, activity log, price history and first-run setup. No tax-engine, storage, import, Steam login or price-fetching changes.
+
+- **Style:** `.card`, `.card-title`, `.two`, `.sec` and `.set` for tabs; `.modal.entry.wide` with `.e-table` for windows with a table. No old-style tab or window is left
+- **Analytics order:** portfolio value, price moves, what you hold, sales by month, long-term history, health. `TYPE_COLORS` matches `ALLOC_BUCKETS` on Holdings
+- **Unpriced items:** Analytics, the health report and the line under the value chart counted them as a 100% loss. They are now left out of the profit, as on the stat cards. The health score uses the corrected profit
+- **Bulk sell:** a 0% fee was treated as 2%
+- **Checked:** all four test files, plus each tab and most windows driven in a browser with sample data at 1,440px and 1,100px. Not checked against real Steam: inventory import, storage units
 
 ### v3.16.0 — New look for the header, money cards and five tabs ✅
 Holdings, Trade History, Selling, Play Skins and Watchlist, plus the price alert, watchlist, target, manual price and bulk edit windows. No tax-engine, storage or price-fetching changes.
