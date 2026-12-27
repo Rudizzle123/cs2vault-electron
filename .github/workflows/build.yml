@@ -45,6 +45,9 @@ jobs:
       - name: Selling tab and fee tests
         run: node test-sell-listings.js
 
+      - name: Buy order tests
+        run: node test-buy-orders.js
+
       - name: Decide whether this version needs releasing
         id: version
         env:

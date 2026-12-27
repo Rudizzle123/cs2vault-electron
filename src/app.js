@@ -1542,7 +1542,7 @@ function curSymOf(code) {
 // Fill all currency <select>s (entry selects show codes; settings shows full labels)
 function populateCcySelects() {
   const entryUnlocked = featureUnlocked('multiCurrencyEntry');
-  ['itemBuyCcy','skinBuyCcy','sellCcy','listCcy','topupCcy','steamImportCcy','suImportCcy'].forEach(id => {
+  ['itemBuyCcy','skinBuyCcy','sellCcy','listCcy','topupCcy','orderBuyCcy','steamImportCcy','suImportCcy'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     // Rebuild each time so toggling the Pro override re-locks/unlocks entry.
@@ -2449,7 +2449,7 @@ function renderHoldings() {
 
     return `<tr data-id="${item.id}" ${target && best && best >= target ? 'class="on-target"' : ''}>
       <td class="bulk-col" style="text-align:center;"><input type="checkbox" class="bulk-cb" ${_bulkSel.has(item.id) ? 'checked' : ''} onclick="bulkToggleOne('${item.id}', this.checked)"></td>
-      <td><div class="item-name">${escHtml(shortName)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Selling tab">' + listed + ' selling</span>' : ''}${subHtml}${targetHtml}</div></td>
+      <td><div class="item-name">${escHtml(shortName)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Orders tab">' + listed + ' selling</span>' : ''}${subHtml}${targetHtml}</div></td>
       <td><span class="type-badge ${typeBadge[item.type] || 'badge-skin'}">${typeLabels[item.type] || 'Other'}</span></td>
       <td class="mono r">${item.qty.toLocaleString()}</td>
       <td class="mono r">${fmtMoneyLoc(Number(item.buyPrice), 2)}</td>
@@ -5165,7 +5165,7 @@ async function confirmSell() {
   toast(`Sold! Net: ${net >= 0 ? '+' : ''}${fmtGBP(net)}`, net >= 0 ? 'success' : 'info');
 }
 // ========================
-// SELLING TAB (v3.14.0)
+// ORDERS TAB: SELLING (v3.14.0)
 // Notes of what is listed for sale. A listing changes nothing else: stock, value
 // and tax only move when a sale is confirmed. Fee maths is in sell-listings.js.
 // ========================
@@ -5173,7 +5173,7 @@ const LISTINGS_KEY = 'cs2vault_sell_listings';
 const PLATFORM_NAMES = { csfloat: 'CSFloat', steam: 'Steam', custom: 'Custom' };
 function loadListings() { try { return JSON.parse(window._store[LISTINGS_KEY]) || []; } catch { return []; } }
 function saveListings(d) { window._storeSet(LISTINGS_KEY, JSON.stringify(d)); syncNavCount(); }
-function syncNavCount() { document.getElementById('navSelling').textContent = loadListings().length || ''; }
+function syncNavCount() { document.getElementById('navSelling').textContent = loadOrders().length + loadListings().length || ''; }
 
 function renderListings() {
   const body = document.getElementById('listingsBody');
@@ -5205,7 +5205,7 @@ function renderListings() {
       '<td><div class="action-btns">' +
         (item ? '<button class="btn btn-primary" onclick="openSoldModal(\'' + l.id + '\')">Sold</button>' +
           '<button class="btn btn-secondary" onclick="openListModal(\'' + l.holdingId + '\',\'' + l.id + '\')">Edit</button>' : '') +
-        '<button class="btn icon bin" onclick="removeListing(\'' + l.id + '\')" title="Take off the Selling tab" aria-label="Take off the Selling tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>' +
+        '<button class="btn icon bin" onclick="removeListing(\'' + l.id + '\')" title="Take off the Orders tab" aria-label="Take off the Orders tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>' +
       '</div></td></tr>';
   }).join('');
   document.getElementById('listingsTable').style.display = listings.length ? '' : 'none';
@@ -5222,7 +5222,7 @@ function openListModal(holdingId, listingId) {
   const listings = loadListings();
   const l = listings.find(x => x.id === listingId);
   const free = item.qty - sellListings.listedQty(listings, holdingId, listingId);
-  if (!l && free <= 0) { toast('All ' + item.qty + ' are already on the Selling tab', 'info'); return; }
+  if (!l && free <= 0) { toast('All ' + item.qty + ' are already listed on the Orders tab', 'info'); return; }
   const el = id => document.getElementById(id);
   el('listHoldingId').value = holdingId;
   el('listListingId').value = l ? l.id : '';
@@ -5303,11 +5303,11 @@ function saveListing() {
   else listings.push({ id: uid(), holdingId: item.id, name: item.name, date: todayStr(), ...fields });
   saveListings(listings);
   closeModal('listModal'); renderListings(); renderHoldings();
-  toast(existing ? 'Listing updated' : 'Added to the Selling tab', 'success');
+  toast(existing ? 'Listing updated' : 'Added to the Orders tab', 'success');
 }
 
 async function removeListing(id) {
-  if (!(await confirmDialog({ title: 'Remove listing', ok: 'Remove', danger: false, message: 'Take this off the Selling tab? Your holdings stay as they are.' }))) return;
+  if (!(await confirmDialog({ title: 'Remove listing', ok: 'Remove', danger: false, message: 'Take this off the Orders tab? Your holdings stay as they are.' }))) return;
   saveListings(loadListings().filter(l => l.id !== id));
   renderListings(); renderHoldings();
 }
@@ -5408,6 +5408,206 @@ async function confirmSold() {
   renderListings(); renderHoldings(); renderHistory(); updateStats();
   const profit = plan.net * rate - buyPrice * plan.qty;
   toast(plan.qty + ' sold. Net: ' + (profit >= 0 ? '+' : '') + fmtGBP(profit), profit >= 0 ? 'success' : 'info');
+}
+// ========================
+// ORDERS TAB: BUYING (v3.19.0)
+// Notes of open buy orders. Like a listing, an order changes nothing else: stock,
+// value and tax only move when a fill is recorded. Maths is in buy-orders.js.
+// ========================
+const ORDERS_KEY = 'cs2vault_buy_orders';
+function loadOrders() { try { return JSON.parse(window._store[ORDERS_KEY]) || []; } catch { return []; } }
+function saveOrders(d) { window._storeSet(ORDERS_KEY, JSON.stringify(d)); syncNavCount(); }
+function _orderMoney(v, ccy) { return curSymOf(ccy) + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+function renderOrders() {
+  const orders = loadOrders();
+  const totals = {};
+  document.getElementById('ordersBody').innerHTML = orders.map(o => {
+    const left = buyOrders.left(o);
+    const cost = buyOrders.total(left, o.price);
+    totals[o.currency] = (totals[o.currency] || 0) + cost;
+    return '<tr><td><div class="item-name">' + escHtml(o.name) + '</div></td>' +
+      '<td><div class="order-fill"><span>' + o.filled.toLocaleString() + ' of ' + o.qty.toLocaleString() + '</span><i><b style="width:' + (o.filled / o.qty * 100) + '%"></b></i></div></td>' +
+      '<td class="mono r">' + _orderMoney(o.price, o.currency) + '</td>' +
+      '<td class="mono r">' + left.toLocaleString() + '</td>' +
+      '<td class="mono r">' + _orderMoney(cost, o.currency) + '</td>' +
+      '<td class="soft">' + fmtDay(o.date) + '</td>' +
+      '<td><div class="action-btns">' +
+        '<button class="btn btn-primary" onclick="openFillModal(\'' + o.id + '\')">Filled</button>' +
+        '<button class="btn btn-secondary" onclick="openOrderModal(\'' + o.id + '\')">Edit</button>' +
+        '<button class="btn icon bin" onclick="removeOrder(\'' + o.id + '\')" title="Remove this order" aria-label="Remove this order"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>' +
+      '</div></td></tr>';
+  }).join('');
+  document.getElementById('ordersTable').style.display = orders.length ? '' : 'none';
+  document.getElementById('ordersEmpty').style.display = orders.length ? 'none' : 'block';
+  document.getElementById('ordersHint').textContent = orders.length
+    ? Object.keys(totals).map(c => _orderMoney(totals[c], c)).join(' + ') + ' if everything left fills. Not counted in your holdings until it does' : '';
+}
+
+// --- Add / edit ---
+function openOrderModal(id) {
+  const o = loadOrders().find(x => x.id === id);
+  const el = x => document.getElementById(x);
+  el('orderId').value = o ? o.id : '';
+  el('orderModalTitle').innerHTML = o ? 'Edit <span>Buy Order</span>' : 'Add <span>Buy Order</span>';
+  el('orderName').value = o ? o.name : '';
+  el('orderMarketHash').value = o ? o.marketHash : '';
+  el('orderType').value = o ? o.type : 'skin';
+  el('orderBuyPrice').value = o ? o.price : '';
+  el('orderBuyCcy').value = o ? o.currency : getDisplayCurrency();
+  el('orderQty').value = o ? o.qty : '';
+  el('orderDate').value = o ? o.date : todayStr();
+  // Units already filled went into Holdings under this item and currency
+  ['orderName', 'orderType', 'orderBuyCcy'].forEach(x => { el(x).disabled = !!(o && o.filled); });
+  el('orderSaveBtn').textContent = o ? 'Save changes' : 'Add buy order';
+  setEntryThumb('order', null);
+  updateEntryLink('order');
+  updateOrderCalc();
+  openModal('orderModal');
+}
+
+// Typing a different name drops the item picked before it
+function onOrderNameTyped() {
+  document.getElementById('orderMarketHash').value = '';
+  setEntryThumb('order', null);
+  updateEntryLink('order');
+}
+
+function updateOrderCalc() {
+  const el = x => document.getElementById(x);
+  const o = loadOrders().find(x => x.id === el('orderId').value);
+  const filled = o ? o.filled : 0;
+  const qty = Number(el('orderQty').value) || 0;
+  el('orderTotal').textContent = curSymOf(el('orderBuyCcy').value) + buyOrders.total(qty, Number(el('orderBuyPrice').value) || 0).toFixed(2);
+  el('orderQtyHint').textContent = filled ? filled + ' already filled' : '';
+}
+
+function saveOrder() {
+  const el = x => document.getElementById(x);
+  const orders = loadOrders();
+  const o = orders.find(x => x.id === el('orderId').value);
+  const name = el('orderName').value.trim(), qty = Number(el('orderQty').value), price = Number(el('orderBuyPrice').value);
+  const error = buyOrders.checkOrder(name, qty, price, o ? o.filled : 0);
+  if (error) { toast(error, 'error'); return; }
+  const fields = { name, marketHash: el('orderMarketHash').value.trim(), type: el('orderType').value, qty, price,
+    currency: el('orderBuyCcy').value, date: el('orderDate').value || todayStr() };
+  if (o) Object.assign(o, fields);
+  else orders.push({ id: uid(), filled: 0, ...fields });
+  saveOrders(orders);
+  closeModal('orderModal'); renderOrders();
+  toast(o ? 'Buy order updated' : 'Buy order added', 'success');
+}
+
+async function removeOrder(id) {
+  const o = loadOrders().find(x => x.id === id);
+  if (!o) return;
+  if (!(await confirmDialog({ title: 'Remove buy order', ok: 'Remove', danger: false,
+    message: (o.filled ? 'The ' + o.filled + ' already filled stay in Holdings. ' : 'Your holdings stay as they are. ') + 'This doesn\'t cancel the order on Steam.' }))) return;
+  saveOrders(loadOrders().filter(x => x.id !== id));
+  renderOrders();
+}
+
+// --- Record a fill ---
+let _fillLines = [];   // [{ qty, price }] as typed
+function _fillOrder() { return loadOrders().find(x => x.id === document.getElementById('fillOrderId').value); }
+
+function openFillModal(id) {
+  const o = loadOrders().find(x => x.id === id);
+  if (!o) return;
+  const el = x => document.getElementById(x);
+  el('fillOrderId').value = id;
+  el('fillItemName').textContent = o.name;
+  el('fillIntro').textContent = o.filled + ' of ' + o.qty + ' filled so far, at up to ' + _orderMoney(o.price, o.currency) + ' each';
+  el('fillDate').value = todayStr();
+  const found = buyOrders.matches(o, holdings);
+  el('fillTarget').innerHTML = found.map(h => '<option value="' + h.id + '">' + escHtml(h.name) + ' (you hold ' + h.qty.toLocaleString() + (h.steamFunded ? ', bridge' : '') + ')</option>').join('') +
+    '<option value="">A new holding</option>';
+  el('fillTarget').value = found.length && !found[0].steamFunded ? found[0].id : '';
+  el('fillTargetRow').style.display = found.length ? '' : 'none';
+  _fillLines = [{ qty: buyOrders.left(o), price: o.price }];
+  renderFillLines();
+  openModal('fillModal');
+  const first = document.querySelector('#fillLines input');
+  first.focus(); first.select();
+}
+
+function addFillLine() {
+  const o = _fillOrder();
+  const left = buyOrders.left(o) - _fillLines.reduce((a, s) => a + (s.qty || 0), 0);
+  _fillLines.push({ qty: Math.max(0, left), price: o.price });
+  renderFillLines();
+}
+
+function renderFillLines() {
+  document.getElementById('fillLines').innerHTML = _fillLines.map((s, i) =>
+    '<div class="sold-line"><input type="number" min="1" step="1" aria-label="Quantity filled" value="' + (s.qty || '') + '" oninput="editFillLine(' + i + ',\'qty\',this.value)">' +
+    '<input type="number" min="0" step="0.01" aria-label="Price paid each" value="' + (s.price || '') + '" oninput="editFillLine(' + i + ',\'price\',this.value)">' +
+    '<span class="mono" id="fillLineCost' + i + '"></span>' +
+    '<button type="button" class="e-x" title="Remove this line" aria-label="Remove this line" onclick="_fillLines.splice(' + i + ',1);renderFillLines()"' + (_fillLines.length < 2 ? ' style="visibility:hidden;"' : '') + '>✕</button></div>').join('');
+  updateFillCalc();
+}
+
+function editFillLine(i, field, value) { _fillLines[i][field] = Number(value); updateFillCalc(); }
+
+function updateFillCalc() {
+  const o = _fillOrder();
+  if (!o) return;
+  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  const plan = buyOrders.planFill(o, _fillLines), ok = !plan.error;
+  _fillLines.forEach((s, i) => set('fillLineCost' + i, _orderMoney(buyOrders.total(s.qty || 0, s.price || 0), o.currency)));
+  set('fillCost', ok ? _orderMoney(plan.cost, o.currency) : '—');
+  set('fillLeft', ok ? plan.left.toLocaleString() : '—');
+  set('fillError', plan.error || '');
+  const target = holdings.find(h => h.id === document.getElementById('fillTarget').value);
+  const rate = previewRate(o.currency, updateFillCalc);
+  set('fillHold', ok ? ((target ? target.qty : 0) + plan.qty).toLocaleString() : '—');
+  set('fillAvg', ok && rate ? fmtMoney(((target ? target.qty * target.buyPrice : 0) + plan.cost * rate) / ((target ? target.qty : 0) + plan.qty), 3) : '—');
+  const btn = document.getElementById('fillConfirm');
+  btn.disabled = !ok;
+  btn.textContent = ok ? 'Add ' + plan.qty.toLocaleString() + ' to holdings' : 'Add to holdings';
+}
+
+async function confirmFill() {
+  const btn = document.getElementById('fillConfirm');
+  const date = document.getElementById('fillDate').value;
+  const targetId = document.getElementById('fillTarget').value;
+  const before = _fillOrder();
+  if (!before || buyOrders.planFill(before, _fillLines).error) return;
+  if (!date) { toast('Enter the date it filled', 'error'); return; }
+  btn.disabled = true;   // no second click while the exchange rate loads
+  const ccy = before.currency;
+  const rate = ccy === 'GBP' ? 1 : await getRate(ccy, 'GBP', date);
+  // Look everything up again: saved data may have changed during the wait
+  const o = _fillOrder();
+  const plan = o ? buyOrders.planFill(o, _fillLines) : { error: 'Order not found' };
+  const fresh = loadData();
+  let target = targetId ? fresh.find(h => h.id === targetId) : null;
+  const problem = plan.error || (!rate ? 'FX rate unavailable for ' + ccy + ', so nothing was added' : targetId && !target ? 'That holding no longer exists' : '');
+  if (problem) { toast(problem, 'error'); btn.disabled = false; return; }
+
+  // One dated purchase per price, so the tax figures use what was really paid
+  const lots = plan.lines.map(l => makeLot(l.qty, l.price * rate, date, ccy, rate, l.price));
+  if (target) {
+    const was = _logSnapshot(target);
+    // Purchases that don't add up to the quantity would change it here, so rebuild them
+    if (Math.abs(ensureLots(target).reduce((a, l) => a + l.qty, 0) - target.qty) > 1e-6) { target.lots = null; ensureLots(target); }
+    target.lots.push(...lots);
+    recalcHoldingFromLots(target);
+    logActivity('edit', 'holding', _logSnapshot(target), _logDiff(was, _logSnapshot(target)));
+  } else {
+    target = { id: uid(), name: o.name, type: o.type, qty: 0, buyPrice: 0, buyDate: date, marketHash: o.marketHash, notes: '',
+      origCurrency: ccy, origAmount: +(plan.cost / plan.qty).toFixed(6), fxRate: rate, isTuf: false, steamFunded: false, prices: null, lots };
+    recalcHoldingFromLots(target);
+    fresh.push(target);
+    logActivity('add', 'holding', _logSnapshot(target), null);
+  }
+  holdings = fresh;
+  saveData(holdings);
+  saveOrders(loadOrders().map(x => x.id === o.id ? { ...x, filled: x.filled + plan.qty } : x).filter(x => buyOrders.left(x) > 0));
+
+  closeModal('fillModal');
+  renderOrders(); renderHoldings(); updateStats();
+  toast(plan.qty + ' added to Holdings. ' + (plan.left ? plan.left + ' still on order' : 'Order complete'), 'success');
 }
 function openPriceModal(id) {
   const item = holdings.find(h => h.id === id);
@@ -7104,6 +7304,7 @@ function initSteamAutocomplete() {
   // Holdings add/edit modal — both the name and hash fields search
   attachSteamAutocomplete('itemName',       { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
   attachSteamAutocomplete('itemMarketHash', { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
+  attachSteamAutocomplete('orderName', { nameInputId: 'orderName', hashInputId: 'orderMarketHash', typeSelectId: 'orderType', mode: 'holding', onSelect: onPicked('order') });
   // Watchlist and price alerts
   attachSteamAutocomplete('watchName', { nameInputId: 'watchName', hashInputId: 'watchHash' });
   attachSteamAutocomplete('alertName', { nameInputId: 'alertName', hashInputId: 'alertHash' });
@@ -7742,6 +7943,7 @@ async function exportAllData() {
     watchlist: window._store['cs2vault_watchlist'] || null,
     alerts:    window._store['cs2vault_alerts']    || null,
     sellListings: window._store['cs2vault_sell_listings'] || null,
+    buyOrders:    window._store['cs2vault_buy_orders'] || null,
     fxCache:   window._store['cs2vault_fx_cache']  || null,
     displayCurrency: window._store['cs2vault_display_currency'] || null,
     taxJurisdiction: window._store['cs2vault_tax_jurisdiction'] || null,
@@ -7780,6 +7982,7 @@ const BACKUP_FIELD_MAP = {
   watchlist: 'cs2vault_watchlist',
   alerts: 'cs2vault_alerts',
   sellListings: 'cs2vault_sell_listings',
+  buyOrders: 'cs2vault_buy_orders',
   fxCache: 'cs2vault_fx_cache',
   displayCurrency: 'cs2vault_display_currency',
   taxJurisdiction: 'cs2vault_tax_jurisdiction',
@@ -7854,7 +8057,7 @@ async function clearAllData() {
   // deliberately NOT cleared here — wiping a paid licence on "clear data" would
   // lock a paying customer out of a purchase they made. Use Settings → Remove
   // licence to sign out of Pro on this machine.
-  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply'];
+  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply'];
   keys.forEach(k => {
     window._store[k] = null;
     window.cs2vault.store.delete(k);
@@ -7863,7 +8066,7 @@ async function clearAllData() {
   try { if (window.cs2vault.gc) window.cs2vault.gc.clearToken(); } catch (e) {}
   holdings = []; tradeHistory = []; skins = [];   // anything left in memory would be saved again
   renderSkins(); renderWatchlist(); renderAlerts(); syncCostBasisSettingsUI();
-  renderHoldings(); updateStats(); renderHistory(); renderListings(); renderAnalytics();
+  renderHoldings(); updateStats(); renderHistory(); renderOrders(); renderListings(); renderAnalytics();
   toast('All data cleared', 'info');
   updateSettingsInfo();
 }
@@ -8346,7 +8549,7 @@ function switchTab(tab, el) {
     }
   };
   if (tab === 'holdings') safe('holdings', updateStats);
-  if (tab === 'selling') safe('selling', renderListings);
+  if (tab === 'selling') { safe('orders', renderOrders); safe('selling', renderListings); }
   if (tab === 'skins') safe('skins', renderSkins);
   if (tab === 'intelligence' && !ciData) { /* show empty */ }
   if (tab === 'analytics') { safe('analytics', renderPortfolio); safe('health', renderHealthReport); }
@@ -9539,7 +9742,7 @@ document.addEventListener('keydown', e => {
   if (ctrl && e.key.toLowerCase() === 'f') { e.preventDefault(); focusSearch(); return; }
   if (e.key === 'Escape' && el.type === 'search') { if (el.value) { el.value = ''; el.dispatchEvent(new Event('input')); } else el.blur(); e.preventDefault(); return; }
   if (ctrl || e.altKey || el.closest('input,select,textarea')) return;
-  const add = { skins: openAddSkinModal, watchlist: openAddWatchModal }[document.body.dataset.tab] || openAddModal;
+  const add = { skins: openAddSkinModal, watchlist: openAddWatchModal, selling: () => openOrderModal() }[document.body.dataset.tab] || openAddModal;
   const key = e.key.toLowerCase();
   if (key >= '1' && key <= '8' && key.length === 1) goTab(TABS[key - 1]);
   else if (key === '/') focusSearch();

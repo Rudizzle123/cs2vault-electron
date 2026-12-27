@@ -78,7 +78,7 @@ tr:hover td{background:rgba(232,153,60,.03);}
 .cgt-plan-line{margin-top:4px;line-height:1.5;}
 .bridge-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;font-weight:700;background:rgba(167,139,250,.12);color:var(--purple);border:1px solid rgba(167,139,250,.35);margin-left:5px;vertical-align:middle;}
 .selling-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;font-weight:700;background:rgba(251,191,36,.12);color:var(--gold);border:1px solid rgba(251,191,36,.35);margin-left:5px;vertical-align:middle;white-space:nowrap;}
-#listingsTable th{cursor:default;}
+#listingsTable th,#ordersTable th{cursor:default;}
 .tuf-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;font-weight:700;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);margin-left:5px;vertical-align:middle;}
 .mono{font-family:'Share Tech Mono',monospace;font-size:12px;}
 .price-loading{color:var(--text3);font-style:italic;font-size:11px;}
@@ -808,6 +808,9 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
 .trend-col{width:88px;}
 .sparkline-wrap{display:block;background:none;border:none;border-radius:4px;padding:4px 2px;cursor:pointer;}
 .sparkline-wrap:hover{background:var(--surface3);}
+.order-fill{display:flex;align-items:center;gap:10px;white-space:nowrap;}
+.order-fill i{flex:0 0 72px;height:5px;border-radius:3px;background:var(--surface3);overflow:hidden;}
+.order-fill b{display:block;height:100%;background:var(--accent);}
 .target-progress{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:13px;font-weight:400;color:var(--text2);white-space:nowrap;}
 .target-progress i{flex:0 0 56px;height:4px;border-radius:2px;background:var(--surface3);overflow:hidden;}
 .target-progress b{display:block;height:100%;background:var(--orange);}
@@ -857,7 +860,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
   </div>
 <nav aria-label="Tabs">
   <button class="nav-tab active" onclick="switchTab('holdings',this)" data-tab="holdings" title="Press 1">Holdings</button>
-  <button class="nav-tab" onclick="switchTab('selling',this)" data-tab="selling" title="Press 2">Selling<span class="nav-count" id="navSelling"></span></button>
+  <button class="nav-tab" onclick="switchTab('selling',this)" data-tab="selling" title="Press 2">Orders<span class="nav-count" id="navSelling"></span></button>
   <button class="nav-tab" onclick="switchTab('history',this)" data-tab="history" title="Press 3">Trade History</button>
   <button class="nav-tab" onclick="switchTab('analytics',this)" data-tab="analytics" title="Press 4">Analytics</button>
   <button class="nav-tab" onclick="switchTab('skins',this)" data-tab="skins" title="Press 5">Play Skins</button>
@@ -949,8 +952,18 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
   </div>
 
   <div class="tab-panel neo" id="tab-selling">
-    <div class="tab-head" id="listingsHead">
-      <div><div class="tab-title" id="listingsTotal"></div><div class="hint">If everything listed sells, after fees</div></div>
+    <div class="tab-head">
+      <div><div class="tab-title">Buying</div><div class="hint" id="ordersHint"></div></div>
+      <button class="btn btn-primary" onclick="openOrderModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add buy order</button>
+    </div>
+    <div class="table-wrap">
+      <table id="ordersTable"><thead><tr>
+        <th>Item</th><th>Filled</th><th class="r">Your price</th><th class="r">Left</th><th class="r">Cost of the rest</th><th>Placed</th><th></th>
+      </tr></thead><tbody id="ordersBody"></tbody></table>
+      <div class="empty-state" id="ordersEmpty" style="display:none"><h3>No buy orders</h3><p>Add the orders you have open on Steam, then mark them as filled to move them into Holdings</p></div>
+    </div>
+    <div class="tab-head sec">
+      <div><div class="tab-title">Selling</div><div class="hint" id="listingsHead"><span id="listingsTotal"></span> if everything listed sells, after fees</div></div>
     </div>
     <div class="table-wrap">
       <table id="listingsTable"><thead><tr>
@@ -1592,6 +1605,60 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
   </div>
 </div>
 
+<div class="modal-overlay" id="orderModal">
+  <div class="modal entry">
+    <div class="modal-header"><div class="modal-title" id="orderModalTitle">Add <span>Buy Order</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('orderModal')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="orderId"><input type="hidden" id="orderMarketHash">
+      <div>
+        <label class="e-label" for="orderName">Item</label>
+        <div class="e-search">
+          <img class="e-thumb" id="orderThumb" alt="" style="display:none;" onerror="this.style.display='none'">
+          <div class="form-row" style="flex:1;min-width:0;"><input type="text" id="orderName" placeholder="Start typing to search items" oninput="onOrderNameTyped()"></div>
+        </div>
+        <div class="e-hint" id="orderLinkHint"></div>
+      </div>
+      <div class="form-two">
+        <div class="form-row"><label for="orderBuyPrice">Order price, each</label><div class="e-money"><input type="number" id="orderBuyPrice" placeholder="0.00" step="0.01" oninput="updateOrderCalc()"><select id="orderBuyCcy" class="ccy-select" aria-label="Currency" onchange="updateOrderCalc()"></select></div></div>
+        <div class="form-row"><label for="orderQty">Quantity ordered</label><input type="number" id="orderQty" min="1" step="1" oninput="updateOrderCalc()"><div class="e-hint" id="orderQtyHint"></div></div>
+      </div>
+      <div class="form-two">
+        <div class="form-row"><label for="orderDate">Date placed</label><input type="date" id="orderDate"></div>
+        <div class="form-row"><label for="orderType">Type</label><select id="orderType"><option value="skin">Skin</option><option value="case">Case</option><option value="sticker">Sticker/Capsule</option><option value="armory">Armory</option><option value="knife">Knife/Glove</option></select></div>
+      </div>
+      <div class="e-result e-total"><div class="e-cap">Maximum cost</div><div class="e-big" id="orderTotal">£0.00</div></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('orderModal')">Cancel</button><button class="btn btn-primary" id="orderSaveBtn" onclick="saveOrder()">Add buy order</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="fillModal">
+  <div class="modal entry">
+    <div class="modal-header"><div class="modal-title">Order <span>Filled</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('fillModal')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="fillOrderId">
+      <div><div class="e-item-name" id="fillItemName"></div><div class="e-item-sub" id="fillIntro"></div></div>
+      <div>
+        <div class="sold-line head"><span>Quantity filled</span><span>Paid each</span><span>Cost</span><span></span></div>
+        <div id="fillLines"></div>
+        <button type="button" class="e-link" onclick="addFillLine()">+ Some filled at another price</button>
+        <div class="e-hint">Steam can fill an order for less than your price. Your market history shows what you paid.</div>
+      </div>
+      <div class="form-row"><label for="fillDate">Date filled</label><input type="date" id="fillDate"></div>
+      <div class="form-row" id="fillTargetRow"><label for="fillTarget">Add to</label><select id="fillTarget" onchange="updateFillCalc()"></select></div>
+      <div class="e-result">
+        <div class="e-result-top">
+          <div><div class="e-cap">Cost</div><div class="e-big" id="fillCost">£0.00</div></div>
+          <div><div class="e-cap">Still on order</div><div class="e-big" id="fillLeft">0</div></div>
+        </div>
+        <div class="e-lines"><span>You'll hold<b id="fillHold">—</b></span><span>Average price<b id="fillAvg">—</b></span></div>
+        <div class="e-hint bad" id="fillError"></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('fillModal')">Cancel</button><button class="btn btn-primary" id="fillConfirm" onclick="confirmFill()">Add to holdings</button></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="soldModal">
   <div class="modal entry">
     <div class="modal-header"><div class="modal-title">Confirm <span>Sold</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('soldModal')">✕</button></div>
@@ -1716,6 +1783,8 @@ const STORE_KEYS = [
   'cs2vault_uk_count_steam',
   // --- v3.14.0: Selling tab ---
   'cs2vault_sell_listings',
+  // --- v3.19.0: open buy orders on the Orders tab ---
+  'cs2vault_buy_orders',
 ];
 
 window._store = {};
@@ -1761,6 +1830,7 @@ async function initStore() {
 </script>
 <script src="su-merge-plan.js"></script>
 <script src="sell-listings.js"></script>
+<script src="buy-orders.js"></script>
 <script src="skin-variants.js"></script>
 <script src="item-list.js"></script>
 <script src="app.js"></script>

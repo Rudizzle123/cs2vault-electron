@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 27 December 2026 (v3.18.2: item search built in) | Current version: v3.18.2
+Last updated: 27 December 2026 (v3.19.0: buy orders) | Current version: v3.19.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.18.2 (27 Dec: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.19.0 (27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -23,6 +23,17 @@ Last updated: 27 December 2026 (v3.18.2: item search built in) | Current version
 ---
 
 ## What's Been Built (Complete)
+
+### v3.19.0 — Buy orders, and Selling is now the Orders tab ✅
+No tax-engine, holdings-format, import, Steam login, updater or price-fetching changes. Shipped without a test build, at Rudi's request.
+
+- **Data:** new key `cs2vault_buy_orders`: `[{ id, name, marketHash, type, qty, filled, price, currency, date }]`. In `STORE_KEYS`, backup, restore and Clear All. Orders never affect stock, value or tax
+- **Flow:** Add buy order → Filled. `confirmFill()` adds one dated lot per price to the chosen holding (or a new one) and raises `filled`; the order goes when nothing is left. Fills are in the activity log, not in the holding's notes
+- **Which holding:** `buyOrders.matches()` compares market names. Bridge skins are never picked by default
+- **Checks:** a fill can't exceed what is left or the order price. Item, type and currency are locked once part has filled
+- The tab's internal id is still `selling`. Maths is in `src/buy-orders.js`; `test-buy-orders.js` (21) is in both workflows
+- **Checked:** driven in a browser with sample data (part fill, two prices, existing holding, USD, restart). Not run as the installed app
+- **Possible next step:** read fills from Steam's market history and prefill the Filled window. Changes the Steam login, so needs a test build
 
 ### v3.18.2 — Item search built in ✅
 No tax-engine, storage, import, Steam login, updater or price-fetching changes.
