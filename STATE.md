@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 27 December 2026 (v3.18.1: item search fixed) | Current version: v3.18.1
+Last updated: 27 December 2026 (v3.18.2: item search built in) | Current version: v3.18.2
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.18.1 (27 Dec: item search fixed; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.18.2 (27 Dec: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -24,7 +24,15 @@ Last updated: 27 December 2026 (v3.18.1: item search fixed) | Current version: v
 
 ## What's Been Built (Complete)
 
-### v3.18.1 — Item search fixed ✅
+### v3.18.2 — Item search built in ✅
+No tax-engine, storage, import, Steam login, updater or price-fetching changes.
+
+- **Why:** v3.18.1's search got a 429 from Steam on Rudi's PC, while the same address worked in a browser there. Steam seems to refuse the app's own requests; a short-term limit was not ruled out
+- **Search** now uses `searchItemList()` in `src/item-list.js` (all items except skins and music kits) plus the names in `src/skin-variants.js`. Steam is only asked when nothing matches. Results have no price or picture
+- **Upkeep:** both lists were generated on 27 Dec 2026 from ByMykel/CSGO-API `public/api/en/all.json` (`market_hash_name`). Regenerate them after new cases, capsules or collections
+- **Still broken, probably:** Case Intel listing counts (`fetchSteamListings()`) use the same Steam address. Without them supply trend scores as neutral
+
+### v3.18.1 — Item search, first fix (replaced by v3.18.2)
 No tax-engine, storage, import, Steam login, updater or price-fetching changes.
 
 - **Cause:** Steam rebuilt its market in Nov 2026 and removed `/market/search/render/` (404). The search hid the error

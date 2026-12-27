@@ -2107,7 +2107,7 @@ function skinVariants(groupName, hash) {
     if (!wears.length) out.push({ hash: star + k[1] + base, label: k[1].trim() || 'Normal' });
     wears.forEach(function(w) { out.push({ hash: star + k[1] + base + ' (' + w + ')', label: k[1] + w }); });
   });
-  return out.length > 1 ? out : [];
+  return out;
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { skinVariants: skinVariants, SKIN_VARIANTS: SKIN_VARIANTS };

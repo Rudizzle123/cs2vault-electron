@@ -6919,7 +6919,7 @@ async function fetchSteamListings(marketHashName) {
 
 // ============ STEAM MARKET AUTOCOMPLETE (v2.6.0) ============
 // Search-as-you-type on the Item Name / Market Hash fields in the add/edit
-// modals. Uses steamSearchRequest() (same as Case Intel), shows a dropdown of real
+// modals. Searches item-list.js, then steamSearchRequest(), shows a dropdown of real
 // market items, asks which wear for skins, and auto-fills the exact
 // market_hash_name + name + inferred type on selection.
 
@@ -6927,12 +6927,22 @@ const steamAcCache = {};   // lowercased query -> results array (session cache)
 let steamAcSeq = 0;        // request token to discard stale responses
 
 // Returns an array of results, or { error } when Steam didn't answer properly
+// Searches the built-in list first; Steam is only asked when nothing there matches
+// (a new release), because it refuses this app's searches with a 429.
 async function steamMarketSearch(query) {
+  const local = searchItemList(query, 40);
+  if (local.length) {
+    return local.map(function(it) {
+      const versions = it.type ? [] : skinVariants(it.hash, it.hash);
+      const only = versions.length === 1 ? versions[0].hash : it.hash;
+      return { hash: only, label: only, variants: versions.length > 1 ? versions : [], price: '', icon: null, steamType: it.type };
+    });
+  }
   const key = query.toLowerCase();
   if (steamAcCache[key]) return steamAcCache[key];
   const res = await steamSearchRequest(query, 10);
   if (!res.results) {
-    return { error: res.status === 429 ? 'Steam is limiting searches. Try again in a few minutes' : 'Steam search didn\'t respond. Try again in a minute' };
+    return { error: res.status === 429 ? 'Not in the built-in list, and Steam is limiting searches' : 'Not in the built-in list, and Steam search didn\'t respond' };
   }
   const items = res.results.map(function(r) {
     const ad = r.asset_description || {};
@@ -6942,9 +6952,9 @@ async function steamMarketSearch(query) {
     const price = r.cSellOrders ? (r.strMinSellSubtotal || '') : '';
     return {
       hash: hash,
-      label: variants.length ? group : hash,
+      label: variants.length > 1 ? group : hash,
       variants: variants,
-      price: price && variants.length ? 'from ' + price : price,
+      price: price && variants.length > 1 ? 'from ' + price : price,
       icon: ad.icon_url ? ('https://community.fastly.steamstatic.com/economy/image/' + ad.icon_url + '/64fx48f') : null,
       steamType: ad.type || ''
     };
@@ -6990,7 +7000,7 @@ function attachSteamAutocomplete(inputId, opts) {
 
   function applySelection(item) {
     // A skin covers several wears: list them and wait for a second pick
-    if (item.variants && item.variants.length) {
+    if (item.variants && item.variants.length > 1) {
       heading = item.label + ': pick the version';
       results = item.variants.map(function(v) { return { hash: v.hash, label: v.label, price: '', icon: item.icon, steamType: item.steamType }; });
       activeIdx = -1;
@@ -7065,7 +7075,7 @@ function attachSteamAutocomplete(inputId, opts) {
       results = found;
       activeIdx = -1;
       render();
-    }, 450);
+    }, searchItemList(q, 1).length ? 60 : 900);
   });
 
   input.addEventListener('keydown', function(e) {

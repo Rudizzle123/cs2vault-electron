@@ -1323,7 +1323,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
     <div class="modal-header"><div class="modal-title">New <span>Price Alert</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('addAlertModal')">✕</button></div>
     <div class="modal-body">
       <div class="form-row"><label for="alertItemSel">Fill in from something you hold</label><select id="alertItemSel" onchange="prefillAlert(this.value)"></select></div>
-      <div class="form-row"><label for="alertName">Item</label><input type="text" id="alertName" placeholder="Start typing to search Steam"></div>
+      <div class="form-row"><label for="alertName">Item</label><input type="text" id="alertName" placeholder="Start typing to search items"></div>
       <div class="form-two">
         <div class="form-row"><label for="alertDir">Tell me when it</label><select id="alertDir"><option value="below">Drops to or below</option><option value="above">Rises to or above</option></select></div>
         <div class="form-row"><label for="alertTarget">Price</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="alertTarget" step="0.001" min="0" placeholder="0.00"></div></div>
@@ -1458,7 +1458,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
   <div class="modal entry">
     <div class="modal-header"><div class="modal-title">Add to <span>Watchlist</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('watchModal')">✕</button></div>
     <div class="modal-body">
-      <div class="form-row"><label for="watchName">Item</label><input type="text" id="watchName" placeholder="Start typing to search Steam"></div>
+      <div class="form-row"><label for="watchName">Item</label><input type="text" id="watchName" placeholder="Start typing to search items"></div>
       <div class="form-row"><label for="watchTarget">Price you'd buy at (optional)</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="watchTarget" step="0.01" min="0" placeholder="0.00"></div></div>
       <div class="form-row"><label for="watchHash">Market name</label><input type="text" id="watchHash" placeholder="Fills in when you pick a match"></div>
       <div class="form-row"><label for="watchNotes">Notes (optional)</label><input type="text" id="watchNotes"></div>
@@ -1501,7 +1501,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
         <label class="e-label" for="itemName">Item</label>
         <div class="e-search">
           <img class="e-thumb" id="itemThumb" alt="" style="display:none;" onerror="this.style.display='none'">
-          <div class="form-row" style="flex:1;min-width:0;"><input type="text" id="itemName" placeholder="Start typing to search Steam"></div>
+          <div class="form-row" style="flex:1;min-width:0;"><input type="text" id="itemName" placeholder="Start typing to search items"></div>
         </div>
         <div class="e-hint" id="itemLinkHint"></div>
       </div>
@@ -1540,7 +1540,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
         <label class="e-label" for="skinName">Item</label>
         <div class="e-search">
           <img class="e-thumb" id="skinThumb" alt="" style="display:none;" onerror="this.style.display='none'">
-          <div class="form-row" style="flex:1;min-width:0;"><input type="text" id="skinName" placeholder="Start typing to search Steam"></div>
+          <div class="form-row" style="flex:1;min-width:0;"><input type="text" id="skinName" placeholder="Start typing to search items"></div>
         </div>
         <div class="e-hint" id="skinLinkHint"></div>
       </div>
@@ -1762,6 +1762,7 @@ async function initStore() {
 <script src="su-merge-plan.js"></script>
 <script src="sell-listings.js"></script>
 <script src="skin-variants.js"></script>
+<script src="item-list.js"></script>
 <script src="app.js"></script>
 <script>
   // Bootstrap: load storage then init the app
