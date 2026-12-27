@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 27 December 2026 (v3.18.0: big polish) | Current version: v3.18.0
+Last updated: 27 December 2026 (v3.18.1: item search fixed) | Current version: v3.18.1
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.18.0 (27 Dec: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.18.1 (27 Dec: item search fixed; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -23,6 +23,16 @@ Last updated: 27 December 2026 (v3.18.0: big polish) | Current version: v3.18.0
 ---
 
 ## What's Been Built (Complete)
+
+### v3.18.1 — Item search fixed ✅
+No tax-engine, storage, import, Steam login, updater or price-fetching changes.
+
+- **Cause:** Steam rebuilt its market in Nov 2026 and removed `/market/search/render/` (404). The search hid the error
+- **Search** now uses `/market/actions?q=Search` through `steamSearchRequest()`, shared with Case Intel's listing counts (`fetchSteamListings()`), which had the same fault
+- **Version step:** Steam returns one result per skin, whatever wear is asked for, and its `strHash` is just one of the wears. RULE: never save `strHash` for a skin without asking. `src/skin-variants.js` lists which versions exist (generated from ByMykel/CSGO-API); skins not in it are offered in every wear
+- **Errors** from Steam now show in the dropdown
+- **Checked:** windows driven in a browser with sample data; the address itself in a live browser. **Not checked:** the app's own request to Steam. It sends `Accept-Encoding: identity` because compressed requests are reported to get a 429
+- **To check:** `parseSteamPriceHistory()` reads the old listing page layout, so Steam price history may also be broken
 
 ### v3.18.0 — Big polish ✅
 No tax-engine, storage-format, import, Steam login, updater or price-fetching changes. Compared with v3.17.1 on sample data: same saved holdings and sales, same tax and headline figures, same price history per item.

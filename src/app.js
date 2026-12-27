@@ -6890,53 +6890,61 @@ function buildRingPath(score) {
   </svg>`;
 }
 
-async function fetchSteamListings(marketHashName) {
+// Steam's market search. The old /market/search/render/ address was removed when
+// Steam rebuilt the market in Nov 2026. This one returns one result per skin
+// (all wears together); cases, stickers and agents are still exact items.
+// Returns { status, results }, with results null when the search failed.
+async function steamSearchRequest(query, count) {
+  const url = 'https://steamcommunity.com/market/actions?q=Search&qp=' + encodeURIComponent(JSON.stringify([{
+    appid: 730, strQuery: query, filters: {}, accessoryFilters: {}, price: { eCurrency: 2 }, start: 0, count: count
+  }]));
   try {
-    const encoded = encodeURIComponent(marketHashName);
-    const url = `https://steamcommunity.com/market/search/render/?query=${encoded}&appid=730&norender=1&count=1`;
-    const res = await window.cs2vault.fetch(url);
-    res.ok = res.status >= 200 && res.status < 300;
-    if (!res.ok) return null;
-    const data = JSON.parse(res.body);
-    if (data.results && data.results.length > 0) {
-      return {
-        listings: data.results[0].sell_listings || 0,
-        lowestPrice: data.results[0].sell_price ? data.results[0].sell_price / 100 : null,
-        lowestPriceGBP: data.results[0].sell_price_text || null,
-      };
-    }
-    return null;
+    // Steam is reported to refuse this address when asked for compressed replies
+    const res = await window.cs2vault.fetch(url, { 'x-valve-request-type': 'queryAction', 'Accept': 'application/json', 'Accept-Encoding': 'identity' });
+    if (res.status !== 200) { console.warn('[SteamSearch] HTTP ' + res.status + ' for ' + query); return { status: res.status, results: null }; }
+    const data = JSON.parse(res.body).data;
+    return { status: 200, results: data && Array.isArray(data.results) ? data.results : null };
   } catch(e) {
-    return null;
+    console.warn('[SteamSearch] Failed for ' + query + ':', e.message);
+    return { status: 0, results: null };
   }
+}
+
+async function fetchSteamListings(marketHashName) {
+  if (!marketHashName) return null;
+  const found = (await steamSearchRequest(marketHashName, 10)).results;
+  const hit = (found || []).find(function(r) { return r.strHash === marketHashName; });
+  return hit ? { listings: hit.cSellOrders || 0 } : null;
 }
 
 // ============ STEAM MARKET AUTOCOMPLETE (v2.6.0) ============
 // Search-as-you-type on the Item Name / Market Hash fields in the add/edit
-// modals. Hits Steam's search/render endpoint (same one Case Intel uses),
-// shows a dropdown of real market items, and auto-fills the exact
+// modals. Uses steamSearchRequest() (same as Case Intel), shows a dropdown of real
+// market items, asks which wear for skins, and auto-fills the exact
 // market_hash_name + name + inferred type on selection.
 
 const steamAcCache = {};   // lowercased query -> results array (session cache)
 let steamAcSeq = 0;        // request token to discard stale responses
 
+// Returns an array of results, or { error } when Steam didn't answer properly
 async function steamMarketSearch(query) {
   const key = query.toLowerCase();
   if (steamAcCache[key]) return steamAcCache[key];
-  const url = 'https://steamcommunity.com/market/search/render/?query=' +
-    encodeURIComponent(query) + '&appid=730&norender=1&count=10';
-  let res;
-  try { res = await window.cs2vault.fetch(url); } catch(e) { return null; }
-  if (!res || res.status < 200 || res.status >= 300) return null;
-  let data;
-  try { data = JSON.parse(res.body); } catch(e) { return null; }
-  if (!data || !Array.isArray(data.results)) return null;
-  const items = data.results.map(function(r) {
+  const res = await steamSearchRequest(query, 10);
+  if (!res.results) {
+    return { error: res.status === 429 ? 'Steam is limiting searches. Try again in a few minutes' : 'Steam search didn\'t respond. Try again in a minute' };
+  }
+  const items = res.results.map(function(r) {
     const ad = r.asset_description || {};
+    const hash = r.strHash || ad.market_hash_name || '';
+    const group = ad.market_bucket_group_name || hash;
+    const variants = skinVariants(group, hash);
+    const price = r.cSellOrders ? (r.strMinSellSubtotal || '') : '';
     return {
-      hash: r.hash_name || r.name || '',
-      price: r.sell_price_text || '',
-      listings: r.sell_listings || 0,
+      hash: hash,
+      label: variants.length ? group : hash,
+      variants: variants,
+      price: price && variants.length ? 'from ' + price : price,
       icon: ad.icon_url ? ('https://community.fastly.steamstatic.com/economy/image/' + ad.icon_url + '/64fx48f') : null,
       steamType: ad.type || ''
     };
@@ -6974,12 +6982,22 @@ function attachSteamAutocomplete(inputId, opts) {
   row.appendChild(dd);
 
   let results = [];
+  let heading = '';
   let activeIdx = -1;
   let debounceTimer = null;
 
   function hide() { dd.classList.remove('open'); dd.innerHTML = ''; activeIdx = -1; }
 
   function applySelection(item) {
+    // A skin covers several wears: list them and wait for a second pick
+    if (item.variants && item.variants.length) {
+      heading = item.label + ': pick the version';
+      results = item.variants.map(function(v) { return { hash: v.hash, label: v.label, price: '', icon: item.icon, steamType: item.steamType }; });
+      activeIdx = -1;
+      render();
+      dd.scrollTop = 0;
+      return;
+    }
     const nameEl = document.getElementById(opts.nameInputId);
     const hashEl = document.getElementById(opts.hashInputId);
     const typeEl = document.getElementById(opts.typeSelectId);
@@ -6995,16 +7013,18 @@ function attachSteamAutocomplete(inputId, opts) {
     hide();
   }
 
+  function showNote(text) {
+    const note = document.createElement('div');
+    note.className = 'steam-ac-empty';
+    note.textContent = text;
+    dd.appendChild(note);
+    dd.classList.add('open');
+  }
+
   function render() {
     dd.innerHTML = '';
-    if (!results.length) {
-      const empty = document.createElement('div');
-      empty.className = 'steam-ac-empty';
-      empty.textContent = 'No Steam market matches';
-      dd.appendChild(empty);
-      dd.classList.add('open');
-      return;
-    }
+    if (!results.length) { showNote('No Steam market matches'); return; }
+    if (heading) showNote(heading);
     results.forEach(function(item, idx) {
       const rowEl = document.createElement('div');
       rowEl.className = 'steam-ac-item' + (idx === activeIdx ? ' active' : '');
@@ -7016,8 +7036,8 @@ function attachSteamAutocomplete(inputId, opts) {
       }
       const nm = document.createElement('div');
       nm.className = 'steam-ac-name';
-      nm.textContent = item.hash;
-      nm.title = item.hash;
+      nm.textContent = item.label;
+      nm.title = item.label;
       rowEl.appendChild(nm);
       const meta = document.createElement('div');
       meta.className = 'steam-ac-meta';
@@ -7026,6 +7046,7 @@ function attachSteamAutocomplete(inputId, opts) {
       // mousedown (not click) so it fires before the input's blur hides the dropdown
       rowEl.addEventListener('mousedown', function(e) { e.preventDefault(); applySelection(item); });
       dd.appendChild(rowEl);
+      if (idx === activeIdx) rowEl.scrollIntoView({ block: 'nearest' });
     });
     dd.classList.add('open');
   }
@@ -7039,7 +7060,8 @@ function attachSteamAutocomplete(inputId, opts) {
       const found = await steamMarketSearch(q);
       if (mySeq !== steamAcSeq) return;                 // stale response
       if (document.activeElement !== input) return;     // user moved on
-      if (found === null) { hide(); return; }           // network/rate-limit — fail quiet
+      heading = '';
+      if (found.error) { results = []; dd.innerHTML = ''; showNote(found.error); return; }
       results = found;
       activeIdx = -1;
       render();
