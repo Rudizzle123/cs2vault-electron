@@ -10,6 +10,9 @@ Last updated: 27 December 2026 (v3.19.0: buy orders) | Current version: v3.19.0
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
+**Website (28 Dec):** new tour page at `/tour/` (`website/tour/`): 72-second film, app screens and Free v Pro. All figures on it are a made-up sample portfolio. Website only, no version bump.
+**Direction update (28 Dec):** Rudi wants to market the app again, so the launch gate is back on. Blocking paid ads: Pro preview tick box, app and site prices differ, no visit counting, `[ACTION REQUIRED]` markers on the live policy pages, Paddle not set up, installer unsigned. The tax report also only covers the current tax year.
+
 **Still to confirm:** v3.14.0 opens on Rudi's PC with holdings unchanged.
 
 **Next up (Rudi picks):**
