@@ -38,7 +38,7 @@ Pages project, so a DNS verification record is added under
 In Paddle → Catalog → Products:
 - Create a product "Vault Pro".
 - Add two **prices**: one monthly, one annual. Set the actual amounts here
-  (benchmark: SkinKeeper Pro ~$4.99/mo · $34.99/yr — your call).
+  (decided 28 Dec 2026: base price $6.99/mo · $49/yr, with a country price for the UK of £5.99/mo · £39/yr, VAT included).
 - Copy each price's **ID** (`pri_...`).
 
 ## 3. Get your client token
@@ -53,8 +53,8 @@ const PRO_CONFIG = {
   priceIdMonthly:    'pri_xxxxxxxxxxxx',       // ← monthly price ID
   priceIdAnnual:     'pri_xxxxxxxxxxxx',       // ← annual price ID
   licenceApiBase:    '',                       // ← from worker/DEPLOY.md (step 7)
-  priceMonthlyDisplay: '$4.99 / mo',           // ← display strings only
-  priceAnnualDisplay:  '$34.99 / yr',
+  priceMonthlyDisplay: '£5.99 / mo ($6.99 outside the UK)',           // ← display strings only
+  priceAnnualDisplay:  '£39 / yr ($49 outside the UK)',
   trialDays: 14, graceDays: 14, revalidateHours: 24,
 };
 ```

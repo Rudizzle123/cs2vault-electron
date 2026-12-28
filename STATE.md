@@ -1,17 +1,17 @@
 # CS2 Vault — Project State
 
-Last updated: 27 December 2026 (v3.19.0: buy orders) | Current version: v3.19.0
+Last updated: 28 December 2026 (v3.19.1: Pro unlock box removed, prices set) | Current version: v3.19.1
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.19.0 (27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.19.1 (28 Dec: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
 **Website (28 Dec):** new tour page at `/tour/` (`website/tour/`): 72-second film, app screens and Free v Pro. All figures on it are a made-up sample portfolio. Website only, no version bump.
-**Direction update (28 Dec):** Rudi wants to market the app again, so the launch gate is back on. Blocking paid ads: Pro preview tick box, app and site prices differ, no visit counting, `[ACTION REQUIRED]` markers on the live policy pages, Paddle not set up, installer unsigned. The tax report also only covers the current tax year.
+**Direction update (28 Dec):** Rudi wants to market the app again, so the launch gate is back on. Selling as a sole trader (Rudi Langford). Price: £5.99/mo or £39/yr in the UK (VAT included), $6.99/$49 elsewhere. Still blocking paid ads: Paddle not set up, installer unsigned, website visits not counted. The tax report also only covers the current tax year.
 
 **Still to confirm:** v3.14.0 opens on Rudi's PC with holdings unchanged.
 
@@ -21,11 +21,20 @@ Last updated: 27 December 2026 (v3.19.0: buy orders) | Current version: v3.19.0
 3. **Left over from the new look:**
    - **Watchlist prices** never update with the main refresh (`refreshWatchlistPrices()` is not called anywhere). The tab now says so. Rudi has been offered automatic updates, not decided
    - **Item pictures in Holdings** need a saved picture per item. Fetching them from Steam competes with price refreshes, so do it as its own update
-4. **Remaining audit items:** item thumbnails, hiding the Pro preview toggle. Move the inline CSS into `src/styles.css` before visual work
+4. **Remaining audit items:** item thumbnails. Move the inline CSS into `src/styles.css` before visual work
 
 ---
 
 ## What's Been Built (Complete)
+
+### v3.19.1 — Pro unlock box removed, prices set ✅
+No tax-engine, storage, import, Steam login, updater or price-fetching changes.
+
+- **Settings:** the "Unlock Pro features (preview)" box is gone. `cs2vault_pro_override` still works where it was already ticked, so Rudi's PC keeps Pro. Messages that pointed to the box now say Pro isn't on sale yet
+- **Prices:** `PRO_CONFIG` display strings are £5.99/£39 in the UK and $6.99/$49 elsewhere. The website matches. Set the real ones in Paddle with a UK country price
+- **Legal pages** (app and website): sole trader name, contact email, England and Wales law
+- **Website pricing:** CSV export moved from Free to Pro, matching the app
+- **Checked:** real app run on Linux with sample data, new install and unlocked install. All tests pass
 
 ### v3.19.0 — Buy orders, and Selling is now the Orders tab ✅
 No tax-engine, holdings-format, import, Steam login, updater or price-fetching changes. Shipped without a test build, at Rudi's request.

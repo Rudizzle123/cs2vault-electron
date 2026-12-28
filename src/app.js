@@ -986,11 +986,11 @@ const PRO_CONFIG = {
 
   // ── Pricing DISPLAY ONLY (single source of truth for shown copy) ──────────
   // The actual amount charged is set by the Paddle price IDs above — these are
-  // just the strings shown in-app. Benchmark: SkinKeeper Pro ~$4.99/mo·$34.99/yr.
+  // just the strings shown in-app. Agreed 28 Dec 2026.
   // Rudi finalises the number in Paddle; update these to match. DO NOT hardcode
   // a charge anywhere else.
-  priceMonthlyDisplay: '$4.99 / mo',
-  priceAnnualDisplay:  '$34.99 / yr',
+  priceMonthlyDisplay: '£5.99 / mo ($6.99 outside the UK)',
+  priceAnnualDisplay:  '£39 / yr ($49 outside the UK)',
 
   // ── Trial ─────────────────────────────────────────────────────────────────
   trialDays: 14,                  // no-card Pro trial length
@@ -1084,7 +1084,7 @@ function proStatus() {
 // emailed to the customer; they paste it into Settings → Activate.
 function startProCheckout(plan) {
   if (!proConfigured()) {
-    toast('Checkout isn\'t set up yet — see PADDLE-SETUP.md. Use the preview override in Settings to explore Pro now.', 'info');
+    toast('Vault Pro isn\'t on sale yet.', 'info');
     return;
   }
   const priceId = plan === 'monthly' ? PRO_CONFIG.priceIdMonthly : PRO_CONFIG.priceIdAnnual;
@@ -1313,7 +1313,7 @@ function proLockPanel(featureKey) {
     + '<div class="pro-lock-body">'
     +   '<div class="pro-lock-title">' + escHtml(f.label || 'Vault Pro') + '</div>'
     +   '<div class="pro-lock-blurb">' + escHtml(blurb) + '</div>'
-    +   '<div class="pro-lock-hint">Available in Vault Pro. Settings → enable the preview override to explore it now.</div>'
+    +   '<div class="pro-lock-hint">Available in Vault Pro. See Settings.</div>'
     + '</div></div>';
 }
 
@@ -1324,7 +1324,7 @@ function proBadge() { return '<span class="pro-inline-badge">PRO</span>'; }
 // interacts with a gated control). Not a popup — uses the existing toast system.
 function showProToast(featureKey) {
   const f = FEATURES[featureKey] || {};
-  toast((f.label || 'This') + ' is a Vault Pro feature — enable the preview override in Settings to explore it', 'info');
+  toast((f.label || 'This') + ' is part of Vault Pro. See Settings.', 'info');
 }
 
 // Disable/enable the Settings display-currency dropdown by tier, clamping to GBP
