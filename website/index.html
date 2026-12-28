@@ -3,152 +3,112 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CS2 Vault — Tax & Portfolio Tracking for CS2 Skin Investors</title>
-<meta name="description" content="CS2 Vault is a local-first desktop tracker with a real multi-jurisdiction tax engine for CS2 skins — Section 104 pooling, FIFO, transaction-date FX, and export-ready capital gains reports for 10 countries.">
-<meta property="og:title" content="CS2 Vault — the tax-grade CS2 portfolio tracker">
-<meta property="og:description" content="Know exactly what you owe on your skins. Free tracker, Pro tax engine for 10 jurisdictions.">
+<title>CS2 Vault: know what your skins would really pay you</title>
+<meta name="description" content="Free Windows app that tracks your CS2 cases, skins and stickers, shows what you’d keep after fees, and works out your capital gains tax position in ten countries.">
 <link rel="canonical" href="https://cs2vault.app/">
+<meta property="og:title" content="CS2 Vault: know what your skins would really pay you">
+<meta property="og:description" content="Free Windows app that tracks your CS2 cases, skins and stickers, shows what you’d keep after fees, and works out your capital gains tax position in ten countries.">
 <meta property="og:url" content="https://cs2vault.app/">
-<link rel="icon" href="assets/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Exo+2:wght@400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/site.css">
+<meta property="og:image" content="https://cs2vault.app/tour/img/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
-<div class="page">
+<header class="top"><div class="in">
+  <a class="logo" href="/"><img src="/assets/logo.png" alt="" width="34" height="34"><span>CS2 <b>VAULT</b></span></a>
+  <nav aria-label="Main"><a href="/tour/">Tour</a><a href="/guides/">Tax guides</a><a href="/pricing/">Pricing</a><a href="/security/">Security</a></nav>
+  <a class="btn" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download</a>
+</div></header>
+<main>
 
-<header>
-  <a class="logo" href="/">
-    <img src="assets/logo.png" alt="">
-    <span class="logo-text">CS2 <span>Vault</span></span>
-  </a>
-  <nav class="nav">
-    <a href="#tax-engine">Tax Engine</a>
-    <a href="/guides/">Tax Guides</a>
-    <a href="#features">Features</a>
-    <a href="/pricing/">Pricing</a>
-    <a class="btn btn-primary" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download Free</a>
-  </nav>
-</header>
+<style>
+.hero{background:radial-gradient(1100px 620px at 74% 20%,#17432a,transparent 70%),linear-gradient(#0d1b12,#080c08);padding:clamp(44px,6vw,84px) 0 clamp(50px,6vw,90px)}
+.hero .in{display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(36px,5vw,80px);align-items:center}
+.hero h1{max-width:12ch}.hero p{font-size:19px;margin-top:20px}.hero .note{font-size:14px;margin:0}
+.calc{background:var(--card);border-radius:14px;box-shadow:0 0 0 1px #245537,0 30px 80px rgba(0,0,0,.6);padding:clamp(20px,2.6vw,32px)}
+.calc label{display:block;font:700 24px/1.2 Rajdhani,sans-serif}
+.amt{display:flex;margin:12px 0 22px;border-radius:9px;box-shadow:inset 0 0 0 1.5px #2f6d47}
+.amt select,.amt input{background:none;border:0;color:var(--ink);font:700 34px Rajdhani,sans-serif;height:62px}
+.amt select{padding:0 6px 0 14px;font-size:26px;color:var(--soft)}.amt select option{background:#0c1410}.amt input{flex:1;padding:0 14px}
+.step{display:grid;grid-template-columns:1fr auto;font-size:15px;gap:0 14px;margin-top:11px}.step span{color:var(--soft)}.step b{font-weight:600;font-variant-numeric:tabular-nums}
+.step i{grid-column:1/-1;height:9px;margin-top:4px;border-radius:2px;background:#17432a;display:flex;overflow:hidden}
+.step i u{background:var(--green);transition:width .35s}.step i s{background:var(--accent);transition:width .35s}
+.bank{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.bank b{display:block;font:700 clamp(44px,5vw,62px)/1 Rajdhani,sans-serif;color:var(--green)}.bank div+div{text-align:right;color:var(--accent);font-weight:600}
+.calc .rate{font:400 15px/1.5 'Exo 2';color:var(--soft);margin-top:20px}.calc input[type=range]{width:100%;height:32px;accent-color:var(--accent);margin-top:4px}
+.app{padding-bottom:clamp(60px,8vw,110px);margin-top:-1px}
+.film{display:grid;grid-template-columns:1fr 1.7fr;gap:clamp(30px,5vw,70px);align-items:center}.film p{margin-top:16px}.film video{width:100%;aspect-ratio:16/9;background:#0a140d}
+.tax{background:var(--accent);color:#1b1206;--line:#1b120633;--soft:#3b2606;--ink:#1b1206}.tax .lands a{text-decoration-color:#1b1206}.tax .lands tr:hover td:first-child a{color:#1b1206;text-decoration-thickness:4px}
+.tax .top2{display:grid;grid-template-columns:1fr 1fr;gap:20px 60px;align-items:end}.tax :focus-visible{outline-color:#1b1206}
+.duo{display:grid;grid-template-columns:1fr 1.5fr;gap:clamp(30px,5vw,70px);align-items:center}.duo+.duo{margin-top:clamp(60px,8vw,110px)}.duo p{margin-top:16px}
+.duo.flip{grid-template-columns:1.5fr 1fr}
+.local{background:linear-gradient(120deg,#17432a,#0d1b12);padding:clamp(56px,7vw,96px) 0}.local .in{display:grid;grid-template-columns:1.1fr 1fr;gap:30px 70px;align-items:center}.local p{color:#c6d6cc}.local p+p{margin-top:14px}
+@media(max-width:900px){.hero .in,.film,.tax .top2,.duo,.duo.flip,.local .in{grid-template-columns:minmax(0,1fr)}.duo.flip>img{order:2}.hero h1{max-width:none}}
+</style>
+<section class="hero"><div class="in">
+  <div><h1>Know what your skins would really pay you</h1>
+  <p>CS2 Vault is a free Windows app that tracks every case, skin and sticker you hold. It shows live CSFloat and Steam prices, what’s left after fees, and where you stand on tax.</p>
+  <div class="cta"><a class="btn" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download free for Windows</a><a class="btn alt" href="/tour/">Take the tour</a></div>
+  <p class="note">Every new install includes 14 days of Vault Pro. No card, no account.</p></div>
+  <form class="calc" onsubmit="return false">
+    <label for="amt">You sell this much on Steam</label>
+    <div class="amt"><select id="cur" aria-label="Currency"><option>£</option><option>$</option><option>€</option></select><input id="amt" type="number" inputmode="decimal" min="1" max="1000000" step="any" value="500"></div>
+    <div id="steps"></div>
+    <div class="bank" aria-live="polite"><div>Reaches your bank<b id="bank">£393.76</b></div><div id="lost">£106.24 lost<br>on the way</div></div>
+    <label class="rate" for="rs">A skin bought with Steam balance resells for <strong id="rp" style="color:var(--ink)">94.3%</strong> of what you paid. This varies a lot by item, so try your own figure.</label>
+    <input id="rs" type="range" min="60" max="100" step="any" value="94.2984">
+    <p class="note" style="font-size:14px">Assumes one item, a 2% CSFloat fee and a 2% withdrawal fee, before tax.</p>
+  </form>
+</div></section>
 
-<main class="wrap">
+<section class="pad"><div class="in film">
+  <div><h2>See it in 72 seconds</h2><p>Live prices, the payout before you sell, your tax allowance, and what’s sitting in your storage units.</p><div class="cta"><a class="btn alt" href="/tour/">Look around the app</a></div></div>
+  <video class="shot" controls playsinline preload="none" poster="/tour/img/poster.jpg" src="/tour/cs2-vault-film.mp4" aria-label="72 second film showing the app. Captions are on screen, with music and no speech."></video>
+</div></section>
 
-  <!-- ── Hero ─────────────────────────────────────────── -->
-  <section class="hero">
-    <div>
-      <div class="eyebrow">// LOCAL-FIRST DESKTOP APP FOR WINDOWS</div>
-      <h1>You owe tax on your skins.<br><em>Know exactly how much.</em></h1>
-      <p class="lead">CS2 Vault is the accounting-grade portfolio tracker for serious CS2 investors — lot-level cost basis, transaction-date FX, and a real capital-gains engine covering <strong>10 tax jurisdictions</strong>. Think Koinly, for skins.</p>
-      <div class="hero-ctas">
-        <a class="btn btn-primary" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download Free</a>
-        <a class="btn btn-ghost" href="/pricing/">See Vault Pro →</a>
-      </div>
-      <p class="hero-note">Free tracker forever · 14-day Pro trial, no card · Your data never leaves your machine</p>
-    </div>
+<section class="app"><div class="in">
+  <div class="duo"><div><h2>Everything you own, in one table</h2><p>What you paid, both live prices, a 30-day line and the profit on every item. The top row shows what it’s all listed for, and what you’d get in cash.</p></div><img class="shot" loading="lazy" src="/tour/img/holdings.webp" width="2160" height="1350" alt="Holdings screen: market value £15,077, cash on CSFloat £13,079, and a table of cases, stickers and knives with prices and profit"></div>
+  <div class="duo flip"><img class="shot" loading="lazy" src="/tour/img/orders.webp" width="2160" height="1350" alt="Orders screen with open buy orders and items listed for sale"><div><h2>Track what you’re buying and selling</h2><p>Log your open buy orders and mark them filled as they come in. For anything you’ve listed, see what you’d get after fees before it sells.</p></div></div>
+  <p class="note" style="margin-top:34px">Screens show a sample portfolio.</p>
+</div></section>
 
-    <div class="tax-card" aria-label="Example capital gains summary from the app">
-      <div class="tax-card-head">
-        <span class="tax-card-title">CGT Summary</span>
-        <span class="chip">UK · 2026/27</span>
-      </div>
-      <div class="tax-row"><span>Realised gains</span><b class="pos">+£4,812.40</b></div>
-      <div class="tax-row"><span>Realised losses</span><b class="neg">−£1,296.10</b></div>
-      <div class="tax-row"><span>Net gain (Section 104 pooled)</span><b>£3,516.30</b></div>
-      <div class="tax-row"><span>Disposals this tax year</span><b>27</b></div>
-      <div class="allow-label"><span>Annual exempt amount</span><span>£2,130 / £3,000</span></div>
-      <div class="allow-bar"><div class="allow-fill"></div></div>
-      <div class="tax-row total"><span>Est. tax owed</span><b>£123.91</b></div>
-    </div>
-  </section>
+<section class="tax pad" id="tax-engine"><div class="in">
+  <div class="top2"><h2>Your country’s tax rules, not a flat guess</h2><p>Every purchase is saved with its date and price. When you sell, CS2 Vault matches the sale to what you paid the way your tax office does it. The UK summary is free, and Vault Pro adds the other nine.</p></div>
+  <table class="lands"><thead><tr><th>Country</th><th>Rate on gains</th><th>What catches people out</th></tr></thead><tbody><tr><td><a href="/guides/uk/">United Kingdom</a></td><td>18% or 24%</td><td>The first £3,000 of gains each tax year is tax-free</td></tr><tr><td><a href="/guides/us/">United States</a></td><td>0% to 20%, or your income rate</td><td>The lower rates need more than 12 months of holding</td></tr><tr><td><a href="/guides/de/">Germany</a></td><td>0%, or your income rate</td><td>Tax-free after one year. Sooner than that, reaching €1,000 of gains makes all of it taxable</td></tr><tr><td><a href="/guides/ca/">Canada</a></td><td>Your income rate on half</td><td>Only 50% of a gain counts as income</td></tr><tr><td><a href="/guides/au/">Australia</a></td><td>Your income rate</td><td>Half the gain is left out after 12 months. New rules start on 1 July 2027</td></tr><tr><td><a href="/guides/se/">Sweden</a></td><td>30%</td><td>Only 70% of a loss counts against your gains</td></tr><tr><td><a href="/guides/fi/">Finland</a></td><td>30%, then 34%</td><td>Tax-free if everything you sell in the year comes to €1,000 or less</td></tr><tr><td><a href="/guides/no/">Norway</a></td><td>22%</td><td>Losses are deductible at the same rate</td></tr><tr><td><a href="/guides/dk/">Denmark</a></td><td>About 37% to 57%</td><td>Losses can’t be taken off gains. They’re a separate, smaller deduction</td></tr><tr><td><a href="/guides/pl/">Poland</a></td><td>12% or 32%</td><td>Skins count as property rights, taxed on the income scale</td></tr></tbody></table>
+  <p style="margin-top:26px;font-size:15px;max-width:none">Checked December 2026. Estimates to help you keep records, not tax advice. Confirm your figures with an accountant before you file.</p>
+</div></section>
 
-  <!-- ── The problem ──────────────────────────────────── -->
-  <section class="section">
-    <div class="eyebrow">// THE PART EVERYONE IGNORES</div>
-    <h2 class="sec-title">Skins are taxable assets</h2>
-    <p class="lead">HMRC, the IRS and most EU tax authorities treat gains on virtual items as taxable — in many places even when you never cash out of Steam Wallet. Marketplaces can report your <strong>gross</strong> proceeds; your per-item cost-basis records are your defence. Guessing at year end, or hoping a spreadsheet holds up, is how five-figure portfolios turn into problems.</p>
-    <div class="feat-grid">
-      <div class="feat">
-        <h3><span class="mono">01 · RECORD</span>Every buy is a lot</h3>
-        <p>Each purchase is stored as a dated lot — quantity, unit cost, currency, and the exchange rate on that exact day. Sell years later and the acquisition side of the calculation is already done.</p>
-      </div>
-      <div class="feat">
-        <h3><span class="mono">02 · MATCH</span>The right cost basis</h3>
-        <p>Disposals are matched to lots using your jurisdiction's actual rules — UK Section 104 pooling with same-day and 30-day matching, FIFO, average cost, or specific identification.</p>
-      </div>
-      <div class="feat">
-        <h3><span class="mono">03 · REPORT</span>File with confidence</h3>
-        <p>A per-jurisdiction capital-gains report with the full disposal schedule, holding periods, allowance usage and estimated tax — in your tax authority's currency, ready for your accountant.</p>
-      </div>
-    </div>
-  </section>
+<section class="local"><div class="in"><h2>Your portfolio stays on your PC</h2><div><p>There’s no CS2 Vault account and no cloud copy. Your holdings, trades and settings are saved in a file on your own computer.</p><p>The app goes online for prices, exchange rates and updates. The <a href="https://github.com/Rudizzle123/cs2vault-electron">source code is public</a>, so anyone can check.</p></div></div></section>
 
-  <!-- ── Tax engine / jurisdictions ───────────────────── -->
-  <section class="section" id="tax-engine">
-    <div class="eyebrow">// THE TAX ENGINE</div>
-    <h2 class="sec-title">10 jurisdictions. Real rules, not a flat percentage.</h2>
-    <p class="lead">Every profile models the rules that actually change your bill — holding-period exemptions, all-or-nothing thresholds, inclusion rates, and each country's own tax year. Figures are checked against primary government sources.</p>
-    <div class="juris-grid">
-      <div class="juris"><div class="code">UK</div><div class="name">United Kingdom</div><div class="rule">£3,000 exempt amount, 18/24% bands, Section 104 pooling + same-day &amp; 30-day rules</div></div>
-      <div class="juris"><div class="code">US</div><div class="name">United States</div><div class="rule">Short vs long-term split per disposal, 0/15/20% long-term bands, FIFO or specific ID</div></div>
-      <div class="juris"><div class="code">DE</div><div class="name">Germany</div><div class="rule">§23 EStG — tax-free after a 1-year hold; €1,000 Freigrenze applied as the all-or-nothing cliff it really is</div></div>
-      <div class="juris"><div class="code">CA</div><div class="name">Canada</div><div class="rule">50% inclusion rate, ACB pooling, investor capital-property treatment (losses deductible)</div></div>
-      <div class="juris"><div class="code">AU</div><div class="name">Australia</div><div class="rule">1 Jul–30 Jun tax year, 50% CGT discount applied per disposal for &gt;12-month holds</div></div>
-      <div class="juris"><div class="code">SE</div><div class="name">Sweden</div><div class="rule">Flat 30% on capital gains, average-cost method</div></div>
-      <div class="juris"><div class="code">FI</div><div class="name">Finland</div><div class="rule">30/34% two-tier rates; the €1,000 small-sales exemption modelled correctly on proceeds, not gains</div></div>
-      <div class="juris"><div class="code">NO</div><div class="name">Norway</div><div class="rule">Flat 22% as a general asset — without the share-uplift factor that doesn't apply</div></div>
-      <div class="juris"><div class="code">DK</div><div class="name">Denmark</div><div class="rule">Speculative gains as personal income — indicative rate with the marginal-rate reality disclosed</div></div>
-      <div class="juris"><div class="code">PL</div><div class="name">Poland</div><div class="rule">Flat 19%; the personal tax-free amount correctly not applied to capital gains</div></div>
-    </div>
-  </section>
-
-  <!-- ── Features ─────────────────────────────────────── -->
-  <section class="section" id="features">
-    <div class="eyebrow">// BUILT LIKE AN ACCOUNTING TOOL</div>
-    <h2 class="sec-title">Everything a long-term holder needs</h2>
-    <div class="feat-grid">
-      <div class="feat"><h3><span class="mono">FREE</span>Full portfolio tracker</h3><p>Holdings, play skins, trade history, watchlist and price alerts, with live pricing from CSFloat and Steam Market side by side.</p></div>
-      <div class="feat"><h3><span class="mono">FREE</span>Value over time</h3><p>Daily portfolio value chart with invested vs unrealised P&amp;L, plus monthly snapshots benchmarked against the S&amp;P 500, Bitcoin and gold.</p></div>
-      <div class="feat"><h3><span class="mono">FREE</span>Activity log</h3><p>Every manual add, edit and delete is recorded with a before/after diff — a fat-fingered price is easy to spot and impossible to lose.</p></div>
-      <div class="feat"><h3><span class="mono">PRO</span>Multi-currency, done right</h3><p>Enter buys and sells in any of 12 currencies. Gains are computed at the exchange rate on the transaction date — never a blended year-end rate — so the FX component of your gain is real.</p></div>
-      <div class="feat"><h3><span class="mono">PRO</span>Cash Out Calculator</h3><p>The full chain from Steam sale to money in your bank — bridge skins, marketplace fees, withdrawal costs and the tax estimate on top.</p></div>
-      <div class="feat"><h3><span class="mono">ALWAYS</span>Local-first &amp; private</h3><p>Your portfolio lives in a database on your own machine. No account for the free tier, no telemetry, no ads — the app only talks to price and FX APIs.</p></div>
-    </div>
-  </section>
-
-  <!-- ── Pricing teaser ───────────────────────────────── -->
-  <section class="section">
-    <div class="eyebrow">// PRICING</div>
-    <h2 class="sec-title">Free tracker. Pro tax engine.</h2>
-    <p class="lead">The tracker is free forever. Vault Pro unlocks the full tax engine, report export, cost-basis methods and multi-currency — <strong>£5.99/month or £39/year in the UK, $6.99/month or $49/year elsewhere</strong>, with a 14-day trial and no card required.</p>
-    <div class="hero-ctas" style="margin-top:26px;">
-      <a class="btn btn-primary" href="/pricing/">Compare plans</a>
-      <a class="btn btn-ghost" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download Free</a>
-    </div>
-  </section>
-
-  <!-- ── Disclaimer ───────────────────────────────────── -->
-  <section class="section">
-    <div class="band"><strong>Estimates, not tax advice.</strong> CS2 Vault helps you organise your records and understand your position. Tax rules vary by country and change over time — always confirm your figures with a qualified, digital-asset-literate accountant before filing.</div>
-  </section>
-
-</main>
-
-<footer>
-  <div class="wrap foot-inner">
-    <div class="foot-copy">© 2026 CS2 Vault</div>
-    <div class="foot-links">
-      <a href="/guides/">Tax Guides</a>
-      <a href="/pricing/">Pricing</a>
-      <a href="/terms/">Terms</a>
-      <a href="/privacy/">Privacy</a>
-      <a href="/refund/">Refunds</a>
-      <a href="/security/">Security</a>
-      <a href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download</a>
-    </div>
+<section class="pad" id="features"><div class="in">
+  <h2>Free to track. Pro for the paperwork.</h2>
+  <div class="cols">
+    <div><h3>Free</h3><div class="price">£0</div><ul><li><b>Holdings</b> with live CSFloat and Steam prices</li><li><b>Trade history</b> and the UK tax summary</li><li><b>Orders</b>, analytics, watchlist and price alerts</li><li><b>Import</b> from your Steam inventory or a CSV file</li></ul></div>
+    <div><h3>Vault Pro</h3><div class="price">£39 <small>a year, or £5.99 a month</small></div><ul><li><b>Nine more countries</b> for tax</li><li><b>Tax report</b> and CSV exports for your accountant</li><li><b>Cash out calculator</b> and storage unit import</li><li><b>12 currencies</b>, at the rate on the day of each trade</li></ul></div>
   </div>
-</footer>
-
-</div>
+  <div class="cta"><a class="btn alt" href="/pricing/">Compare plans</a></div>
+  <p class="note">UK prices, VAT included. $49 a year or $6.99 a month elsewhere.</p>
+</div></section>
+<section class="last"><div class="in"><h2>Know what you keep</h2><a class="btn" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download free for Windows</a></div></section>
+<script>{
+const $=i=>document.getElementById(i);
+// Steam adds 5% + 10% on top of what the seller gets, each rounded down with a 1p minimum. Same sum as the app.
+const fee=s=>Math.max(1,Math.floor(s/20))+Math.max(1,Math.floor(s/10));
+const seller=c=>{if(c<3)return 0;let s=Math.floor(c/1.15)+2;while(s+fee(s)>c)s--;return s};
+function run(){
+  const cur=$('cur').value,m=v=>cur+v.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const start=Math.min(1e6,Math.max(0,+$('amt').value||0)),r=+$('rs').value/100;
+  const wallet=seller(Math.round(start*100))/100,sold=wallet*r,after=sold*.98,bank=after*.98;
+  $('rp').textContent=(r*100).toFixed(1)+'%';
+  $('steps').innerHTML=[['Steam fee',start,wallet],['Reselling the skin you bought',wallet,sold],['CSFloat fee',sold,after],['Withdrawal fee',after,bank]]
+    .map(([t,a,b])=>`<div class="step"><span>${t}</span><b>−${m(a-b)}</b><i><u style="width:${start?b/start*100:0}%"></u><s style="width:${start?(a-b)/start*100:0}%"></s></i></div>`).join('');
+  $('bank').textContent=m(bank);$('lost').innerHTML=m(start-bank)+' lost<br>on the way';
+}
+if(/-US$/.test(navigator.language))$('cur').value='$';
+['cur','amt','rs'].forEach(i=>$(i).addEventListener('input',run));run();
+}</script>
+</main>
+<footer class="foot"><div class="in"><a href="/tour/">Tour</a><a href="/guides/">Tax guides</a><a href="/pricing/">Pricing</a><a href="/security/">Security</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/refund/">Refunds</a><a href="https://www.youtube.com/@cs2vaultapp">YouTube</a><p>© 2026 CS2 Vault. Not affiliated with Valve, Steam or CSFloat.</p></div></footer>
 </body>
 </html>

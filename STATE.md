@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 28 December 2026 (v3.19.1: Pro unlock box removed, prices set) | Current version: v3.19.1
+Last updated: 28 December 2026 (v3.20.0: tax rules corrected for four countries, website restyled) | Current version: v3.20.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.19.1 (28 Dec: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.20.0 (28 Dec: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -26,6 +26,22 @@ Last updated: 28 December 2026 (v3.19.1: Pro unlock box removed, prices set) | C
 ---
 
 ## What's Been Built (Complete)
+
+### v3.20.0 — Tax rules re-checked, four countries corrected ✅
+UK, US, Canada, Germany, Norway and Finland give the same figures as before (compared on 4,000 random portfolios). No storage, import, Steam login, updater or price-fetching changes.
+
+- **Poland:** was flat 19%. Skins are property rights, taxed on the income scale at 12% / 32% (over 120,000 zł), PIT-36. KIS ruling 0115-KDIT3.4011.777.2025.1.PS, 4 Dec 2025 (read through commentary, not the ruling itself). The 30,000 zł tax-free amount is explained but not applied
+- **Sweden:** only 70% of a loss counts (`lossFactor`). Skatteverket names skins on its e-sport page
+- **Denmark:** losses can't be netted (`lossReliefRate` 26%); gains box 20, losses box 58. skat.dk has a skins page. 2026 bands: 641,200 / 777,900 / 2,592,700 kr
+- **Australia:** losses come off before the 50% discount, undiscounted gains first. Indicative rate 32.5% → 32%. The change on 1 July 2027 is now law and **must be modelled before then**
+- **`_taxPosition(profile, items)`** is the one place totals are worked out. The summary, cards, report and cash out calculator all use it. Don't copy the maths back out
+- **Cash out calculator** offers the active country's rates (it offered 18% / 24% to everyone)
+- **UK:** £3,000 and 18% / 24% confirmed to 2027/28 (Budget, 28 Oct 2026)
+- **Watch:** a German draft would end the one-year rule for crypto. Not law, and not written for skins
+- **Tests:** tax engine 122
+
+### Website restyle, 28 Dec 2026 ✅
+All 18 pages share `website/assets/site.css`, one header and footer, and fonts served from the site (no Google Fonts). The home page has a cash-out calculator using the same Steam fee sum as `src/sell-listings.js`. Country tables are on the home page and `/guides/`; keep both, the guide and `TAX_PROFILES` in step. Tax pages say "Checked 28 December 2026".
 
 ### v3.19.1 — Pro unlock box removed, prices set ✅
 No tax-engine, storage, import, Steam login, updater or price-fetching changes.

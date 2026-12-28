@@ -2747,6 +2747,70 @@ function _exemptionUsed(netGain, profile, proceedsTotal) {
   return Math.min(g, allowance);
 }
 
+// Every tax total for a set of disposals, in whatever currency the amounts are in.
+// Used by calculateCGT, the Trade History cards and the report, so they can't drift.
+// items: [{ gain, gross, cls }] where cls is the profile's classifyGain() result.
+//   - perDisposalInclusion (AU): losses come off undiscounted gains first, then
+//     discounted ones, and the 50% discount applies to what is left.
+//   - lossFactor (SE): only this share of a loss is deductible.
+//   - lossReliefRate (DK): gains are taxed in full and losses can't be netted; a loss
+//     is a separate deduction worth this percentage.
+function _taxPosition(profile, items) {
+  let gains = 0, losses = 0, proceeds = 0;
+  let fullGains = 0, discGains = 0, discInclusion = 1;
+  const buckets = {};
+  items.forEach(i => {
+    if (i.cls.taxable === false) return; // exempt, e.g. DE held over a year
+    proceeds += i.gross || 0;
+    const b = i.cls.bucket || 'cgt';
+    buckets[b] = (buckets[b] || 0) + i.gain;
+    if (i.gain > 0) {
+      gains += i.gain;
+      if (i.cls.inclusion != null && i.cls.inclusion < 1) { discGains += i.gain; discInclusion = i.cls.inclusion; }
+      else fullGains += i.gain;
+    } else losses += Math.abs(i.gain);
+  });
+  const net = gains - losses;
+
+  let taxable;
+  if (profile.perDisposalInclusion) {
+    const lossLeft = Math.max(0, losses - fullGains);
+    taxable = _applyExemption(Math.max(0, fullGains - losses) + Math.max(0, discGains - lossLeft) * discInclusion, profile, proceeds);
+  } else if (profile.lossReliefRate != null) {
+    taxable = _applyExemption(gains, profile, proceeds);
+  } else {
+    const factor = profile.lossFactor != null ? profile.lossFactor : 1;
+    const inclusion = profile.inclusionRate != null ? profile.inclusionRate : 1;
+    taxable = _applyExemption(gains - losses * factor, profile, proceeds) * inclusion; // CA: 50% inclusion
+  }
+  taxable = +taxable.toFixed(6);
+
+  const r = profile.rates || {};
+  let taxLow, taxHigh;
+  if (profile.code === 'UK') {
+    taxLow = taxable * (r.basic / 100);
+    taxHigh = taxable * (r.higher / 100);
+  } else if (profile.code === 'US') {
+    // Losses net within long and short first, then across.
+    const longNet = Math.max(0, buckets.long || 0), shortNet = Math.max(0, buckets.short || 0);
+    const tot = longNet + shortNet;
+    const tLong = tot > 0 ? taxable * (longNet / tot) : 0;
+    const tShort = tot > 0 ? taxable * (shortNet / tot) : 0;
+    taxLow = tLong * (r.longLow / 100) + tShort * (r.shortLow / 100);
+    taxHigh = tLong * (r.longHigh / 100) + tShort * (r.shortHigh / 100);
+  } else if (profile.code === 'FI') {
+    const thr = r.threshold || 30000;
+    taxLow = taxHigh = Math.min(taxable, thr) * (r.lower / 100) + Math.max(0, taxable - thr) * (r.upper / 100);
+  } else if (profile.code === 'PL') {
+    taxLow = taxable * (r.lower / 100);
+    taxHigh = taxable * (r.upper / 100);
+  } else {
+    const relief = profile.lossReliefRate != null ? losses * (profile.lossReliefRate / 100) : 0;
+    taxLow = taxHigh = Math.max(0, taxable * ((r.flat != null ? r.flat : 30) / 100) - relief);
+  }
+  return { gains, losses, net, proceeds, buckets, taxable, taxLow, taxHigh, allowanceUsed: _exemptionUsed(net, profile, proceeds) };
+}
+
 // Holding-period helper: months between an acquisition date and a disposal date.
 function _monthsHeld(acqDate, sellDate) {
   if (!acqDate || !sellDate) return null;
@@ -2789,7 +2853,7 @@ const TAX_PROFILES = {
       if ((m >= 4 && now.getDate() >= 6) || m > 4) return y + '/' + (y + 1);
       return (y - 1) + '/' + y;
     },
-    allowance: 3000,                 // £3,000 annual exempt amount (2024/25, 2025/26)
+    allowance: 3000,                 // £3,000 annual exempt amount (2024/25 to 2027/28, Autumn Budget Oct 2026)
     rates: { basic: 18, higher: 24 },
     feeDeductible: true,
     // v3.12.0: Steam-Wallet sales COUNT as disposals by default (the stricter,
@@ -2880,23 +2944,29 @@ const TAX_PROFILES = {
     allowance: 0,                    // no general allowance for this asset class (the SEK 50k
                                      // personal-asset exemption is real-property/personalty specific; not relied on here)
     rates: { flat: 30 },             // flat 30% on capital income (kapitalvinst)
+    lossFactor: 0.7,                 // only 70% of a loss is deductible (Skatteverket, andra tillg\u00e5ngar)
+    lossNote: '70% of losses deductible',
     feeDeductible: true,
     disposalCounts() { return true; },
     classifyGain() { return { bucket: 'capital', taxable: true, label: '', flagged: false }; },
-    disclaimer: 'Estimated only and not tax advice (ej skatter\u00e5dgivning). Sweden taxes capital gains (kapitalvinst) on investment assets at a flat 30% rate, regardless of holding period. Gains are computed per disposal (sale price minus omkostnadsbelopp / acquisition cost). Losses on this kind of asset are generally only partly deductible against other capital income \u2014 the app pools gains and losses, which may overstate deductible losses. Report on the K4 form. Consult a Swedish skatter\u00e5dgivare / revisor.',
-    knownLimits: 'Loss deductibility is simplified \u2014 Sweden restricts how non-share capital losses offset other capital income (often to ~70%); the app pools gains/losses in full. Review losses with a revisor.',
+    disclaimer: 'Estimated only and not tax advice (ej skatter\u00e5dgivning). Skatteverket says virtual goods such as skins that you buy and later sell for money or other payment outside the game are taxed as a sale of other assets, as capital income. This app treats your skins as investments (kapitalplaceringstillg\u00e5ngar): gains are taxed at 30%, only 70% of a loss is deductible, cost is worked out by the average method and there is no allowance. Report on form K4, section D. Skins you mainly use in the game may instead count as personal assets, where up to 50,000 kr of gains a year is tax-free but losses can\u2019t be deducted. The app does not apply that rule. Consult a Swedish skatter\u00e5dgivare / revisor.',
+    knownLimits: 'The 50,000 kr allowance for personal assets is not applied, because skins held as an investment don\u2019t qualify. Every sale is counted, including Steam Market sales, although Skatteverket refers to payment received outside the game.',
   },
   PL: {
     code: 'PL', name: 'Poland', taxCurrency: 'PLN',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
-    allowance: 0,                    // the personal tax-free amount does NOT apply to capital gains
-    rates: { flat: 19 },             // flat 19% PIT on capital gains
+    allowance: 0,                    // the 30,000 z\u0142 tax-free amount covers ALL income on the scale, so
+                                     // salary usually uses it up; the app can't see it (disclosed)
+    // Skins are property rights (prawa maj\u0105tkowe, art. 18 PIT), taxed on the progressive
+    // scale and reported on PIT-36: KIS ruling 0115-KDIT3.4011.777.2025.1.PS, 4 Dec 2025.
+    // Before v3.20.0 this profile used the flat 19% that applies to shares and crypto.
+    rates: { lower: 12, upper: 32, threshold: 120000 },
     feeDeductible: true,
     disposalCounts() { return true; },
     classifyGain() { return { bucket: 'capital', taxable: true, label: '', flagged: false }; },
-    disclaimer: 'Estimated only and not tax advice (to nie jest porada podatkowa). Poland taxes capital gains at a flat 19% rate (the general tax-free amount does not apply to this income), regardless of holding period. Acquisition cost and transaction expenses are deductible. For virtual-currency income, any excess acquisition costs in a year are not lost \u2014 they roll forward and are deductible against the next year\u2019s crypto proceeds (income is floored at zero, so a \u201closs\u201d as such cannot arise). The app only nets gains/costs within the current tax year and does not carry the excess forward. Report on the PIT-38 form. Consult a Polish doradca podatkowy.',
-    knownLimits: 'Excess acquisition costs rolling into the next year\u2019s crypto costs (no 5-year cap; income floored at zero) are not modelled \u2014 the app only nets gains/costs within the current tax year. FIFO is a label only: Poland pools all in-year costs against all in-year proceeds, with no lot-matching.',
+    disclaimer: 'Estimated only and not tax advice (to nie jest porada podatkowa). The Polish tax authority (KIS) treats in-game items such as skins as property rights, so occasional private sales are taxed on the normal income tax scale: 12%, or 32% on income above 120,000 z\u0142 a year. The estimate shows both. Report on PIT-36. The 30,000 z\u0142 tax-free amount covers all of your scale income together, so if your salary already uses it there is nothing left for skins, and if you have little other income you may owe less than shown. Documented purchase costs and fees are deductible. Regular, organised trading can be treated as a business, with different rates. Consult a Polish doradca podatkowy.',
+    knownLimits: 'The app can\u2019t see your other income, so it doesn\u2019t apply the 30,000 z\u0142 tax-free amount or choose between 12% and 32%. Business treatment and carrying losses to later years are not modelled.',
   },
   AU: {
     code: 'AU', name: 'Australia', taxCurrency: 'AUD',
@@ -2916,7 +2986,7 @@ const TAX_PROFILES = {
     // The 50% CGT discount is HOLDING-PERIOD GATED (only gains on assets held >12mo),
     // so inclusion is decided per disposal, not as a flat profile rate.
     perDisposalInclusion: true,
-    rates: { flat: 32.5 },           // indicative marginal rate (the app can't know the user's bracket)
+    rates: { flat: 32 },             // indicative: 30% bracket ($45k to $135k) + 2% Medicare levy
     feeDeductible: true,
     disposalCounts() { return true; },
     // >12mo held -> eligible for the 50% CGT discount (incl 0.5); else full gain (incl 1.0).
@@ -2928,8 +2998,8 @@ const TAX_PROFILES = {
         ? { bucket: 'discount', taxable: true, label: 'discounted (50% \u2014 held > 1 year)', flagged: false, inclusion: 0.5 }
         : { bucket: 'full', taxable: true, label: 'full (held \u2264 1 year)', flagged: false, inclusion: 1 };
     },
-    disclaimer: 'Estimated only and not tax advice. Australia includes net capital gains in your assessable income and taxes them at your marginal rate; the figures here use an indicative rate because the app can\u2019t know your bracket. The 50% CGT discount applies only to assets held more than 12 months \u2014 the app applies it per disposal based on the matched lot dates. Disposals whose acquisition date is unknown (imported before lot tracking) get NO discount (full gain), flagged. Note: assets acquired for $10,000 or less may be exempt as a personal-use asset (and personal-use-asset losses are disregarded) \u2014 the app does NOT apply this exemption, so low-value items may be over-counted. A 2027 reform will replace the 50% discount with cost-base indexation; this profile models the CURRENT (pre-July-2027) rules. Consult a registered Australian tax agent.',
-    knownLimits: 'The $10,000 personal-use-asset CGT exemption is NOT applied (low-value items may be over-counted). The marginal rate is indicative. 2027 reform (indexation replacing the 50% discount) is not yet modelled.',
+    disclaimer: 'Estimated only and not tax advice. Australia includes net capital gains in your assessable income and taxes them at your marginal rate; the figures here use an indicative rate because the app can\u2019t know your bracket. The 50% CGT discount applies only to assets held more than 12 months \u2014 the app applies it per disposal based on the matched lot dates. Disposals whose acquisition date is unknown (imported before lot tracking) get NO discount (full gain), flagged. Note: assets acquired for $10,000 or less may be exempt as a personal-use asset (and personal-use-asset losses are disregarded) \u2014 the app does NOT apply this exemption, so low-value items may be over-counted. Losses are taken off gains before the discount, using undiscounted gains first. The law changes on 1 July 2027: gains that build up from then get cost-base indexation and a 30% minimum tax instead of the discount. Gains built up before that date keep it. This profile covers sales up to 30 June 2027. Consult a registered Australian tax agent.',
+    knownLimits: 'The $10,000 personal-use-asset CGT exemption is NOT applied (low-value items may be over-counted). The marginal rate is indicative (30% plus the 2% Medicare levy). The rules for gains from 1 July 2027 (indexation and a 30% minimum tax) are law but not yet modelled.',
   },
   NO: {
     code: 'NO', name: 'Norway', taxCurrency: 'NOK',
@@ -2951,14 +3021,17 @@ const TAX_PROFILES = {
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 0,
     // Denmark taxes speculative personal-asset gains as PERSONAL INCOME at the user's
-    // marginal rate (up to ~52%). The app can't know the bracket, so it shows an
-    // indicative high rate. This is the messiest profile \u2014 disclaimer is emphatic.
-    rates: { flat: 42 },             // indicative; true rate is marginal personal income up to ~52%
+    // marginal rate. 2026: about 37-38%, 44.57% ceiling above 641,200 kr, 52.07% above
+    // 777,900 kr, 57.07% above 2,592,700 kr. The app can't know the bracket.
+    rates: { flat: 42 },             // indicative
+    lossReliefRate: 26,              // losses go in box 58 (assessed deduction, worth about 26%) and
+                                     // can't be netted against gains in box 20 (skat.dk, skins)
+    lossNote: 'Losses can\u2019t be netted: deducted separately at about 26%',
     feeDeductible: true,
     disposalCounts() { return true; },
     classifyGain() { return { bucket: 'income', taxable: true, label: '', flagged: false }; },
-    disclaimer: 'Estimated only and not tax advice (ikke skatter\u00e5dgivning). Denmark generally treats gains on speculative personal assets (the crypto/skins category) as PERSONAL INCOME, taxed at your marginal rate \u2014 which can reach about 52%. The app shows an indicative rate because it cannot know your bracket, so your real liability may be higher or lower. Cost basis uses FIFO (in DKK). Loss rules are strict and asset-specific (losses generally only offset gains of the same kind, with no buys in between) \u2014 the app pools gains/losses, which may overstate deductible losses. Whether a given holding is "speculative" is itself a Skattestyrelsen judgement. Consult a Danish revisor / skatter\u00e5dgiver before filing.',
-    knownLimits: 'Rate is INDICATIVE \u2014 Denmark taxes these gains as marginal personal income (up to ~52%), not a flat rate the app can compute. Strict same-asset loss rules are not modelled (losses pooled). Speculative-intent classification is case-by-case.',
+    disclaimer: 'Estimated only and not tax advice (ikke skatter\u00e5dgivning). Skattestyrelsen says profit on skins you buy or win in order to resell is taxable as other personal income, wherever you sell them, including the Steam Market. Your rate depends on your income: in 2026 roughly 37% to 38% for most people, up to about 45% above 641,200 kr, about 52% above 777,900 kr and about 57% above 2,592,700 kr. The app shows an indicative 42%. No labour market contribution (AM-bidrag) is due on these gains. Losses can\u2019t be netted against gains: gains go in box 20 and losses in box 58, where a loss is worth roughly 26%. The estimate works that way. Cost uses FIFO, in DKK. Skins you bought to use yourself fall outside these rules. VAT (moms) can apply if you sell for more than 50,000 kr in a year. Consult a Danish revisor / skatter\u00e5dgiver before filing.',
+    knownLimits: 'The 42% rate and the 26% value of losses are indicative and depend on your income and municipality. VAT is not modelled. Every skin is treated as bought for resale.',
   },
   FI: {
     code: 'FI', name: 'Finland', taxCurrency: 'EUR',
@@ -3487,73 +3560,18 @@ function calculateCGT() {
   // as non-taxable on holding-period grounds (e.g. DE > 1yr) from the gain totals,
   // while still counting them so the report can show them as exempt.
   const rollup = (disposals) => {
-    let totalGains = 0, totalLosses = 0, totalFees = 0, tradeCount = 0;
-    let exemptGain = 0, exemptCount = 0, flaggedCount = 0;
-    let includedGain = 0; // AU: per-disposal-inclusion-weighted net (only when perDisposalInclusion)
-    let totalProceeds = 0; // FI: total in-year sale proceeds (drives the proceeds cliff)
-    const buckets = {}; // bucket -> net gain (for US short/long display)
+    let totalFees = 0, exemptGain = 0, exemptCount = 0, flaggedCount = 0;
     disposals.forEach(d => {
       totalFees += d.fee;
-      tradeCount++;
       if (d.classification.flagged) flaggedCount++;
-      if (d.classification.taxable === false) {
-        // Profile-exempt (e.g. German >1yr): excluded from the taxable totals.
-        exemptGain += d.gain; exemptCount++;
-        return;
-      }
-      totalProceeds += d.gross;
-      const b = d.classification.bucket || 'cgt';
-      buckets[b] = (buckets[b] || 0) + d.gain;
-      if (d.gain > 0) totalGains += d.gain;
-      else totalLosses += Math.abs(d.gain);
-      // AU: apply the 50%/100% discount per disposal (gains discounted, losses in full).
-      if (profile.perDisposalInclusion) {
-        const inc = (d.classification.inclusion != null) ? d.classification.inclusion : 1;
-        includedGain += d.gain > 0 ? d.gain * inc : d.gain;
-      }
+      if (d.classification.taxable === false) { exemptGain += d.gain; exemptCount++; }
     });
-    const netGain = totalGains - totalLosses;
-    // For per-disposal-inclusion profiles (AU) the taxable base is the inclusion-weighted
-    // net, AFTER the (zero) allowance; for everyone else it's the flat-inclusion path.
-    let taxableGain;
-    if (profile.perDisposalInclusion) {
-      taxableGain = +(_applyExemption(Math.max(0, includedGain), profile, totalProceeds)).toFixed(6);
-    } else {
-      const afterAllowance = _applyExemption(netGain, profile, totalProceeds);
-      taxableGain = +(afterAllowance * inclusionRate).toFixed(6); // CA: 50% inclusion
-    }
-    const allowanceUsed = _exemptionUsed(netGain, profile, totalProceeds);
+    const tradeCount = disposals.length;
+    const pos = _taxPosition(profile, disposals.map(d => ({ gain: d.gain, gross: d.gross, cls: d.classification })));
+    const totalGains = pos.gains, totalLosses = pos.losses, netGain = pos.net, totalProceeds = pos.proceeds;
+    const buckets = pos.buckets, taxableGain = pos.taxable, allowanceUsed = pos.allowanceUsed;
     const allowancePct = allowance > 0 ? Math.min(100, (allowanceUsed / allowance) * 100) : (netGain > 0 ? 100 : 0);
-
-    // Tax estimate — profile-specific. UK keeps the 18/24% pair (taxBasic/taxHigher)
-    // for full back-compat; others fill the same two fields with their low/high band.
-    const r = profile.rates || {};
-    let taxBasic, taxHigher;
-    if (profile.code === 'UK') {
-      taxBasic = taxableGain * (r.basic / 100);
-      taxHigher = taxableGain * (r.higher / 100);
-    } else if (profile.code === 'US') {
-      // Split taxable gain across long/short buckets for a banded estimate.
-      const longNet = Math.max(0, buckets.long || 0);
-      const shortNet = Math.max(0, buckets.short || 0);
-      const totNet = longNet + shortNet;
-      // Apportion the post-allowance taxable amount across buckets.
-      const taxableLong = totNet > 0 ? taxableGain * (longNet / totNet) : 0;
-      const taxableShort = totNet > 0 ? taxableGain * (shortNet / totNet) : 0;
-      taxBasic = taxableLong * (r.longLow / 100) + taxableShort * (r.shortLow / 100);
-      taxHigher = taxableLong * (r.longHigh / 100) + taxableShort * (r.shortHigh / 100);
-    } else if (profile.code === 'FI') {
-      // Two-tier: 30% up to the threshold of capital income, 34% above.
-      const thr = r.threshold || 30000;
-      const lowPart = Math.min(taxableGain, thr);
-      const highPart = Math.max(0, taxableGain - thr);
-      const fiTax = lowPart * (r.lower / 100) + highPart * (r.upper / 100);
-      taxBasic = fiTax; taxHigher = fiTax; // single estimate (not a band)
-    } else {
-      const rate = (r.flat != null ? r.flat : 30) / 100;
-      taxBasic = taxableGain * rate;
-      taxHigher = taxableGain * rate;
-    }
+    const taxBasic = pos.taxLow, taxHigher = pos.taxHigh; // UK: 18% / 24%
     return {
       totalGains, totalLosses, totalFees, netGain, taxableGain,
       allowanceUsed, allowancePct, taxBasic, taxHigher, tradeCount,
@@ -3651,51 +3669,17 @@ async function renderCGTSummary() {
   let fxIncomplete = false;
   let proceedsTax = 0; // FI: total in-year proceeds in tax currency (drives the proceeds cliff)
   if (!isUK) {
-    let g = 0, l = 0, includedTax = 0;
+    const items = [];
     cgt.disposals.forEach(d => {
-      if (d.classification.taxable === false) return; // exempt (e.g. DE >1yr)
       const fx = cgt.taxFx[d.trade.id];
-      const gt = fx ? fx.gainTax : null;
-      if (gt == null) { fxIncomplete = true; return; }
-      if (fx && fx.grossTax != null) proceedsTax += fx.grossTax; // FI proceeds cliff (tax ccy)
-      if (gt > 0) g += gt; else l += Math.abs(gt);
-      if (profile.perDisposalInclusion) {
-        const inc = (d.classification.inclusion != null) ? d.classification.inclusion : 1;
-        includedTax += gt > 0 ? gt * inc : gt; // AU: discount gains, losses in full
-      }
+      if (d.classification.taxable === false) return; // exempt (e.g. DE >1yr)
+      if (!fx || fx.gainTax == null) { fxIncomplete = true; return; }
+      items.push({ gain: fx.gainTax, gross: fx.grossTax, cls: d.classification });
     });
-    gainsTax = g; lossesTax = l; netTax = g - l;
-    const incl = profile.inclusionRate != null ? profile.inclusionRate : 1;
-    allowanceUsedTax = _exemptionUsed(netTax, profile, proceedsTax);
-    if (profile.perDisposalInclusion) {
-      taxableGainTax = _applyExemption(Math.max(0, includedTax), profile, proceedsTax);
-    } else {
-      taxableGainTax = _applyExemption(netTax, profile, proceedsTax) * incl;
-    }
-    // Re-derive the tax estimate in tax currency using the same band logic.
-    const r = profile.rates || {};
-    if (profile.code === 'US') {
-      let longNet = 0, shortNet = 0;
-      cgt.disposals.forEach(d => {
-        if (d.classification.taxable === false) return;
-        const fx = cgt.taxFx[d.trade.id]; const gt = fx ? fx.gainTax : 0;
-        if (gt > 0) { if (d.classification.bucket === 'long') longNet += gt; else shortNet += gt; }
-      });
-      const totNet = longNet + shortNet;
-      const tLong = totNet > 0 ? taxableGainTax * (longNet / totNet) : 0;
-      const tShort = totNet > 0 ? taxableGainTax * (shortNet / totNet) : 0;
-      taxBasicTax = tLong * (r.longLow / 100) + tShort * (r.shortLow / 100);
-      taxHigherTax = tLong * (r.longHigh / 100) + tShort * (r.shortHigh / 100);
-    } else if (profile.code === 'FI') {
-      const thr = r.threshold || 30000;
-      const lowPart = Math.min(taxableGainTax, thr);
-      const highPart = Math.max(0, taxableGainTax - thr);
-      const fiTax = lowPart * (r.lower / 100) + highPart * (r.upper / 100);
-      taxBasicTax = fiTax; taxHigherTax = fiTax;
-    } else {
-      const rate = (r.flat != null ? r.flat : 30) / 100;
-      taxBasicTax = taxableGainTax * rate; taxHigherTax = taxableGainTax * rate;
-    }
+    const pos = _taxPosition(profile, items);
+    gainsTax = pos.gains; lossesTax = pos.losses; netTax = pos.net; proceedsTax = pos.proceeds;
+    allowanceUsedTax = pos.allowanceUsed; taxableGainTax = pos.taxable;
+    taxBasicTax = pos.taxLow; taxHigherTax = pos.taxHigh;
   }
 
   const allowance = profile.allowance || 0;
@@ -3753,6 +3737,7 @@ async function renderCGTSummary() {
         <div class="cgt-card-label">Net gain</div>
         <div class="cgt-card-val" style="color:${netTax >= 0 ? 'var(--green)' : 'var(--red)'};">${netTax >= 0 ? '+' : ''}${f(netTax, 2)}</div>
         ${profile.code === 'CA' ? `<div style="font-size:12px;color:var(--text2);margin-top:2px;">50% inclusion applied to taxable</div>` : ''}
+        ${profile.lossNote && lossesTax > 0 ? `<div style="font-size:12px;color:var(--text2);margin-top:2px;">${profile.lossNote}</div>` : ''}
       </div>
       <div class="cgt-card">
         <div class="cgt-card-label">${allowanceCardLabel}</div>
@@ -3773,7 +3758,7 @@ async function renderCGTSummary() {
       </div>
       <div class="cgt-card">
         <div class="cgt-card-label">Estimated tax</div>
-        <div class="cgt-card-val" style="color:${taxableGainTax > 0 ? 'var(--red)' : 'var(--green)'};">${taxableGainTax > 0 ? f(taxBasicTax, 2) + ' – ' + f(taxHigherTax, 2) : f(0, 2)}</div>
+        <div class="cgt-card-val" style="color:${taxableGainTax > 0 ? 'var(--red)' : 'var(--green)'};">${taxableGainTax > 0 ? f(taxBasicTax, 2) + (taxHigherTax !== taxBasicTax ? ' – ' + f(taxHigherTax, 2) : '') : f(0, 2)}</div>
         <div style="font-size:12px;color:var(--text2);margin-top:2px;">${taxableGainTax > 0 ? _rateBandLabel(profile) : (allowance > 0 ? 'Within allowance' : 'No taxable gain')}</div>
         ${steamDiffers && incl.taxableGain > 0 ? `<div style="font-size:12px;color:var(--text2);margin-top:4px;">incl. Steam: ${fmtGBP(incl.taxBasic, 2)} – ${fmtGBP(incl.taxHigher, 2)}</div>` : ''}
       </div>
@@ -3856,7 +3841,8 @@ function _rateBandLabel(profile) {
   if (profile.code === 'CA') return '~' + r.flat + '% on 50% inclusion (indicative)';
   if (profile.code === 'AU') return '~' + r.flat + '% marginal · 50% discount if held > 1yr (indicative)';
   if (profile.code === 'FI') return r.lower + '% to \u20ac' + (r.threshold || 30000).toLocaleString() + ' / ' + r.upper + '% above';
-  if (profile.code === 'DK') return '~' + r.flat + '% (indicative — really marginal income up to ~52%)';
+  if (profile.code === 'DK') return '~' + r.flat + '% (indicative, really about 37% to 57% by income)';
+  if (profile.code === 'PL') return r.lower + '% / ' + r.upper + '% above 120,000 z\u0142 of income';
   if (profile.code === 'NO') return r.flat + '% (general asset, no 1.72 share uplift)';
   return '~' + (r.flat != null ? r.flat : 30) + '% (indicative)';
 }
@@ -3894,50 +3880,18 @@ async function exportCGTReport() {
       basicT = cgt.taxBasic, higherT = cgt.taxHigher;
   let proceedsT = 0; // FI proceeds cliff (tax ccy)
   if (!isUK) {
-    let g = 0, l = 0, fees = 0, includedT = 0;
+    const items = [];
+    feesT = 0;
     cgt.disposals.forEach(d => {
       const fx = cgt.taxFx[d.trade.id] || {};
-      if (fx.feeTax != null) fees += fx.feeTax;
-      if (d.classification.taxable === false) return;
-      const gt = fx.gainTax;
-      if (gt == null) return;
-      if (fx.grossTax != null) proceedsT += fx.grossTax; // FI proceeds cliff
-      if (gt > 0) g += gt; else l += Math.abs(gt);
-      if (profile.perDisposalInclusion) {
-        const inc = (d.classification.inclusion != null) ? d.classification.inclusion : 1;
-        includedT += gt > 0 ? gt * inc : gt;
-      }
+      if (fx.feeTax != null) feesT += fx.feeTax;
+      if (d.classification.taxable === false || fx.gainTax == null) return;
+      items.push({ gain: fx.gainTax, gross: fx.grossTax, cls: d.classification });
     });
-    gainsT = g; lossesT = l; netT = g - l; feesT = fees;
-    const incl = profile.inclusionRate != null ? profile.inclusionRate : 1;
-    allowUsedT = _exemptionUsed(netT, profile, proceedsT);
-    if (profile.perDisposalInclusion) {
-      taxableT = _applyExemption(Math.max(0, includedT), profile, proceedsT);
-    } else {
-      taxableT = _applyExemption(netT, profile, proceedsT) * incl;
-    }
-    const r = profile.rates || {};
-    const rate = (r.flat != null ? r.flat : 30) / 100;
-    basicT = taxableT * rate; higherT = taxableT * rate;
-    if (profile.code === 'US') {
-      let longNet = 0, shortNet = 0;
-      cgt.disposals.forEach(d => {
-        if (d.classification.taxable === false) return;
-        const gt = (cgt.taxFx[d.trade.id] || {}).gainTax || 0;
-        if (gt > 0) { if (d.classification.bucket === 'long') longNet += gt; else shortNet += gt; }
-      });
-      const tot = longNet + shortNet;
-      const tL = tot > 0 ? taxableT * (longNet / tot) : 0;
-      const tS = tot > 0 ? taxableT * (shortNet / tot) : 0;
-      basicT = tL * (r.longLow / 100) + tS * (r.shortLow / 100);
-      higherT = tL * (r.longHigh / 100) + tS * (r.shortHigh / 100);
-    } else if (profile.code === 'FI') {
-      const thr = r.threshold || 30000;
-      const lowPart = Math.min(taxableT, thr);
-      const highPart = Math.max(0, taxableT - thr);
-      const fiTax = lowPart * (r.lower / 100) + highPart * (r.upper / 100);
-      basicT = fiTax; higherT = fiTax;
-    }
+    const pos = _taxPosition(profile, items);
+    gainsT = pos.gains; lossesT = pos.losses; netT = pos.net; proceedsT = pos.proceeds;
+    allowUsedT = pos.allowanceUsed; taxableT = pos.taxable;
+    basicT = pos.taxLow; higherT = pos.taxHigh;
   }
 
   const rows = [
@@ -3972,11 +3926,12 @@ async function exportCGTReport() {
   if (profile.inclusionRate != null) {
     rows.push([`Inclusion Rate,${Math.round(profile.inclusionRate * 100)}%`]);
   }
+  if (profile.lossNote) rows.push([`Loss Treatment,"${profile.lossNote}"`]);
   rows.push([`Taxable Gain (${cs}),${f(taxableT)}`]);
   if (profile.code === 'UK') {
     rows.push([`Estimated Tax (Basic 18%) (${cs}),${f(basicT)}`]);
     rows.push([`Estimated Tax (Higher 24%) (${cs}),${f(higherT)}`]);
-  } else if (profile.code === 'US') {
+  } else if (profile.code === 'US' || profile.code === 'PL') {
     rows.push([`Estimated Tax (low band) (${cs}),${f(basicT)}`]);
     rows.push([`Estimated Tax (high band) (${cs}),${f(higherT)}`]);
   } else {
@@ -4033,8 +3988,19 @@ async function exportCGTReport() {
 // ========================
 // CASH OUT CALCULATOR
 // ========================
+// Tax rates offered in the Cash Out Calculator, from the active country's profile.
+function _cashOutRates(profile) {
+  const r = profile.rates || {};
+  if (profile.code === 'UK') return [[r.basic, 'Basic rate'], [r.higher, 'Higher rate']];
+  if (profile.code === 'US') return [[r.longLow, 'Long-term'], [r.longHigh, 'Long-term, high income'], [r.shortLow, 'Short-term'], [r.shortHigh, 'Short-term, high income']];
+  if (r.lower != null) return [[r.lower, 'Lower rate'], [r.upper, 'Higher rate']];
+  return [[r.flat, 'Indicative rate']];
+}
+
 function openCashOutCalc() {
   if (!featureUnlocked('cashOut')) { showProToast('cashOut'); return; }
+  document.getElementById('coCgtBand').innerHTML = _cashOutRates(getActiveTaxProfile())
+    .map(o => '<option value="' + o[0] + '">' + o[1] + ' (' + o[0] + '%)</option>').join('');
   document.getElementById('coSteamSellPrice').value = '';
   document.getElementById('coCsfloatSellPrice').value = '';
   document.getElementById('coCgtToggle').checked = false;
@@ -4121,7 +4087,7 @@ function updateCashOutCalc() {
 
   // CGT estimate
   if (showCgt) {
-    const cgtRate = parseInt(document.getElementById('coCgtBand').value) || 18;
+    const cgtRate = parseFloat(document.getElementById('coCgtBand').value) || 18;
     const cgt = calculateCGT();
     const _prof = cgt.profile;
     const _allow = _prof.allowance || 0;
@@ -4131,11 +4097,9 @@ function updateCashOutCalc() {
     // The gain from this cash-out would be: cash received - original cost of the items
     // We don't know the original cost here, so show the gain on the bridge skin only
     const bridgeGain = csfloatSellActual - steamWallet; // Usually negative (loss on the bridge)
-    const _incl = _prof.inclusionRate != null ? _prof.inclusionRate : 1;
-    // FI proceeds cliff: feed the year's total proceeds (plus this cash-out's proceeds)
-    // so the exemption keys off proceeds, not gains. Other profiles ignore the 3rd arg.
-    const _proceedsForCliff = (cgt.totalProceeds || 0) + Math.max(0, csfloatSellActual);
-    const totalTaxableAfterThis = _applyExemption(cgt.netGain + bridgeGain, _prof, _proceedsForCliff) * _incl;
+    // Same rules as the CGT summary, with this cash-out added as one more sale today.
+    const _bridge = { gain: bridgeGain, gross: Math.max(0, csfloatSellActual), cls: _prof.classifyGain({ acqDate: todayStr(), sellDate: todayStr() }) };
+    const totalTaxableAfterThis = _taxPosition(_prof, cgt.disposals.map(d => ({ gain: d.gain, gross: d.gross, cls: d.classification })).concat(_bridge)).taxable;
     const estimatedTax = totalTaxableAfterThis * (cgtRate / 100);
 
     resultHtml += `

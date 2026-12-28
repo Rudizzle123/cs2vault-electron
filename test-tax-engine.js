@@ -5,7 +5,7 @@
  *     PUP floor, losses deductible, 50% inclusion; PUP alternative disclosed)
  *   - new profiles: rates, holding-period classification, AU 50% discount,
  *     FI two-tier 30/34% + €1,000 cliff, NO 22% (no share uplift), DK indicative,
- *     SE 30%, PL 19%, AU tax-year boundary.
+ *     SE 30% (70% of losses), PL 12/32%, AU tax-year boundary and loss order.
  * Run: node test-tax-engine.js
  */
 const fs = require('fs');
@@ -23,6 +23,7 @@ function fnEnd(startLine) { for (let i = startLine; i < lines.length; i++) { if 
 const aApply = lineOf('^function _applyExemption');
 const aUsed = lineOf('^function _exemptionUsed');
 const aMonths = lineOf('^function _monthsHeld');
+const aPosition = lineOf('^function _taxPosition');
 const aProfilesStart = lineOf('^const TAX_PROFILES');
 let aProfilesEnd = aProfilesStart;
 for (let i = aProfilesStart; i < lines.length; i++) { if (/^};/.test(lines[i])) { aProfilesEnd = i + 1; break; } }
@@ -31,13 +32,15 @@ const extracted = [
   slice(aApply, fnEnd(aApply)),
   slice(aUsed, fnEnd(aUsed)),
   slice(aMonths, fnEnd(aMonths)),
+  slice(aPosition, fnEnd(aPosition)),
   slice(aProfilesStart, aProfilesEnd),
 ].join('\n\n');
 eval(extracted +
   '\nglobal.TAX_PROFILES = TAX_PROFILES;' +
   '\nglobal._applyExemption = _applyExemption;' +
   '\nglobal._exemptionUsed = _exemptionUsed;' +
-  '\nglobal._monthsHeld = _monthsHeld;');
+  '\nglobal._monthsHeld = _monthsHeld;' +
+  '\nglobal._taxPosition = _taxPosition;');
 
 let pass = 0, fail = 0;
 function check(name, got, want) { const ok = Math.abs(got - want) < 1e-6; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  (got ${got}, want ${want})`); ok ? pass++ : fail++; }
@@ -45,15 +48,10 @@ function checkBool(name, got, want) { const ok = got === want; console.log(`${ok
 
 const P = TAX_PROFILES;
 
-function auTaxable(disposals, profile) {
-  let included = 0;
-  disposals.forEach(d => {
-    const cls = profile.classifyGain({ acqDate: d.acq, sellDate: d.sell });
-    const inc = cls.inclusion != null ? cls.inclusion : 1;
-    included += d.gain > 0 ? d.gain * inc : d.gain;
-  });
-  return _applyExemption(Math.max(0, included), profile);
+function position(profile, disposals) {
+  return _taxPosition(profile, disposals.map(d => ({ gain: d.gain, gross: d.gross || 0, cls: profile.classifyGain({ acqDate: d.acq, sellDate: d.sell }) })));
 }
+function auTaxable(disposals, profile) { return position(profile, disposals).taxable; }
 function fiTax(taxable, profile) {
   const r = profile.rates, thr = r.threshold;
   return Math.min(taxable, thr) * (r.lower / 100) + Math.max(0, taxable - thr) * (r.upper / 100);
@@ -96,12 +94,19 @@ console.log('\n=== Sweden (flat 30%, no allowance) ===');
 checkBool('SE currency SEK', P.SE.taxCurrency === 'SEK', true);
 check('SE flat rate 30', P.SE.rates.flat, 30);
 check('SE no allowance', P.SE.allowance || 0, 0);
+check('SE only 70% of losses count: 11,500 - 1,500 -> 10,450 taxable', position(P.SE, [{ gain: 11500 }, { gain: -1500 }]).taxable, 10450);
+check('SE tax on that = 3,135', position(P.SE, [{ gain: 11500 }, { gain: -1500 }]).taxLow, 3135);
+checkBool('SE disclaimer covers personal assets / 50,000 kr', /50,000 kr/.test(P.SE.disclaimer), true);
 check('SE 4000 gain passes through', _applyExemption(4000, P.SE), 4000);
 checkBool('SE classify always taxable', P.SE.classifyGain({}).taxable, true);
 
-console.log('\n=== Poland (flat 19%, tax-free amount does not apply) ===');
+console.log('\n=== Poland (property rights: 12% / 32% scale, PIT-36) ===');
 checkBool('PL currency PLN', P.PL.taxCurrency === 'PLN', true);
-check('PL flat rate 19', P.PL.rates.flat, 19);
+check('PL lower rate 12', P.PL.rates.lower, 12);
+check('PL upper rate 32', P.PL.rates.upper, 32);
+check('PL 6,000 gain -> 720 at 12%', position(P.PL, [{ gain: 6700 }, { gain: -700 }]).taxLow, 720);
+check('PL 6,000 gain -> 1,920 at 32%', position(P.PL, [{ gain: 6700 }, { gain: -700 }]).taxHigh, 1920);
+checkBool('PL disclaimer: PIT-36 and tax-free amount explained', /PIT-36/.test(P.PL.disclaimer) && /30,000/.test(P.PL.disclaimer), true);
 check('PL no allowance', P.PL.allowance || 0, 0);
 
 console.log('\n=== Norway (flat 22%, general asset — NO 1.72 uplift) ===');
@@ -112,6 +117,9 @@ checkBool('NO disclaimer notes no 1.72 uplift', /1\.72|37\.84/.test(P.NO.disclai
 console.log('\n=== Denmark (indicative, personal income up to ~52%) ===');
 checkBool('DK currency DKK', P.DK.taxCurrency === 'DKK', true);
 check('DK indicative rate 42', P.DK.rates.flat, 42);
+check('DK gains taxed in full, losses not netted', position(P.DK, [{ gain: 15000 }, { gain: -4000 }]).taxable, 15000);
+check('DK tax = 15,000 x 42% - 4,000 x 26% = 5,260', position(P.DK, [{ gain: 15000 }, { gain: -4000 }]).taxLow, 5260);
+check('DK loss-only year -> 0', position(P.DK, [{ gain: -4000 }]).taxLow, 0);
 checkBool('DK disclaimer flags indicative/marginal', /indicative|marginal|52/.test(P.DK.disclaimer), true);
 
 console.log('\n=== Australia (50% CGT discount if held > 12 months) ===');
@@ -130,7 +138,10 @@ checkBool('AU unknown-date flagged', auUnknown.flagged, true);
 check('AU $1000 long gain -> $500 taxable', auTaxable([{ gain: 1000, acq: '2024-01-01', sell: '2026-01-01' }], P.AU), 500);
 check('AU $1000 short gain -> $1000 taxable', auTaxable([{ gain: 1000, acq: '2025-08-01', sell: '2026-01-01' }], P.AU), 1000);
 check('AU mixed long+short -> 900', auTaxable([{ gain: 1000, acq: '2024-01-01', sell: '2026-01-01' }, { gain: 400, acq: '2025-08-01', sell: '2026-01-01' }], P.AU), 900);
-check('AU long gain + loss -> 200 taxable', auTaxable([{ gain: 1000, acq: '2024-01-01', sell: '2026-01-01' }, { gain: -300, acq: '2025-01-01', sell: '2026-02-01' }], P.AU), 200);
+check('AU loss comes off before the discount -> 350 taxable', auTaxable([{ gain: 1000, acq: '2024-01-01', sell: '2026-01-01' }, { gain: -300, acq: '2025-01-01', sell: '2026-02-01' }], P.AU), 350);
+check('AU loss uses undiscounted gains first (guide example) -> 1,100', auTaxable([{ gain: 1200, acq: '2024-01-01', sell: '2026-08-01' }, { gain: 800, acq: '2026-01-01', sell: '2026-08-01' }, { gain: -300, acq: '2025-01-01', sell: '2026-08-01' }], P.AU), 1100);
+check('AU loss bigger than all gains -> 0', auTaxable([{ gain: 100, acq: '2024-01-01', sell: '2026-08-01' }, { gain: -500, acq: '2025-01-01', sell: '2026-08-01' }], P.AU), 0);
+check('AU indicative rate 32 (30% + 2% Medicare)', P.AU.rates.flat, 32);
 checkBool('AU knownLimits notes $10k personal-use exemption', /10,?000|personal-use/i.test(P.AU.knownLimits), true);
 
 console.log('\n=== Finland (30%/34% two-tier + €1,000 PROCEEDS cliff) ===');
@@ -154,6 +165,17 @@ check('FI threshold 30000', P.FI.rates.threshold, 30000);
 check('FI €20k taxable -> €6,000 tax', fiTax(20000, P.FI), 6000);
 check('FI €50k taxable -> €15,800 tax', fiTax(50000, P.FI), 15800);
 check('FI €30k taxable -> €9,000 tax', fiTax(30000, P.FI), 9000);
+
+console.log('\n=== UK, US, CA, DE through the shared calculation ===');
+const uk = position(P.UK, [{ gain: 4812.40 }, { gain: -1296.10 }]);
+check('UK taxable 516.30', uk.taxable, 516.30);
+check('UK 18% = 92.934', uk.taxLow, 92.934);
+check('UK 24% = 123.912', uk.taxHigh, 123.912);
+const us = position(P.US, [{ gain: 2010, acq: '2024-01-01', sell: '2026-06-01' }, { gain: 220, acq: '2026-01-01', sell: '2026-06-01' }, { gain: -150, acq: '2026-01-01', sell: '2026-06-01' }]);
+check('US guide example: 2,010 x 15% + 70 x 22% = 316.90', us.taxLow, 316.90);
+check('CA 3,250 net -> 1,625 taxable', position(P.CA, [{ gain: 3600 }, { gain: -350 }]).taxable, 1625);
+const de = position(P.DE, [{ gain: 2100, acq: '2024-06-01', sell: '2026-02-01' }, { gain: 1170, acq: '2026-01-01', sell: '2026-06-01' }, { gain: -120, acq: '2026-01-01', sell: '2026-06-01' }]);
+check('DE over a year is left out, 1,050 crosses the cliff', de.taxable, 1050);
 
 console.log('\n=== DE gains cliff unaffected by the FI proceeds-cliff change ===');
 check('DE €999 -> 0 (gains cliff, no proceeds arg needed)', _applyExemption(999, P.DE), 0);

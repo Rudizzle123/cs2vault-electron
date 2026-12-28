@@ -3,17 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CS2 Vault tour</title>
+<title>CS2 Vault tour: the app in 72 seconds</title>
 <meta name="claude:search" content="A product tour of CS2 Vault, a Windows app for tracking Counter-Strike 2 cases, skins and stickers as investments. Visitors watch a one-minute film, click through real screens of the app and compare the free and Vault Pro features. Dark green page with orange accents and large app screenshots.">
 <meta name="description" content="See CS2 Vault in action: live CSFloat and Steam prices, what you'd keep after fees, and your capital gains position, in one Windows app.">
 <link rel="canonical" href="https://cs2vault.app/tour/">
 <link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="/assets/site.css">
 <style>
-@font-face{font-family:'Rajdhani';font-weight:600;font-display:swap;src:url(fonts/rajdhani-latin-600-normal.woff2) format('woff2')}
-@font-face{font-family:'Rajdhani';font-weight:700;font-display:swap;src:url(fonts/rajdhani-latin-700-normal.woff2) format('woff2')}
-@font-face{font-family:'Exo 2';font-weight:400 500;font-display:swap;src:url(fonts/exo-2-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:'Exo 2';font-weight:600 700;font-display:swap;src:url(fonts/exo-2-latin-600-normal.woff2) format('woff2')}
-
 /* Same palette as the app: near-black green, one orange accent, green for gains only */
 :root{color-scheme:dark;--bg:#080c08;--deep:#0d1b12;--card:#0c1410;--line:#1e3d2d;--ink:#eaf1ec;--soft:#a9bab0;--accent:#e8993c;--green:#2fd56d}
 *{box-sizing:border-box;min-width:0;margin:0}
@@ -34,17 +30,9 @@ p{color:var(--soft);max-width:60ch}a{color:#f0b060}img,video{display:block;max-w
 </head>
 <body>
 
-<style>
-header{position:sticky;top:0;z-index:9;background:rgba(8,12,8,.94);border-bottom:1px solid var(--line)}
-header .in{display:flex;align-items:center;gap:26px;min-height:66px}
-.logo{display:flex;align-items:center;gap:10px;font:700 22px Rajdhani,sans-serif;color:var(--ink);text-decoration:none;margin-right:auto;white-space:nowrap}.logo b{color:var(--accent)}.logo img{width:34px}
-header nav{display:flex;gap:24px}header nav a{color:var(--soft);text-decoration:none;font-weight:500;font-size:16px}header nav a:hover{color:var(--ink)}
-header .btn{min-height:42px;padding:0 18px;font-size:17px}
-@media(max-width:760px){header nav{display:none}}
-</style>
-<header><div class="in">
-  <a class="logo" href="https://cs2vault.app/"><img src="img/logo.png" alt="" width="34" height="34"><span>CS2 <b>VAULT</b></span></a>
-  <nav aria-label="Page"><a href="#keep">What you keep</a><a href="#tax">Tax</a><a href="#look">Look around</a><a href="#plans">Free and Pro</a></nav>
+<header class="top"><div class="in">
+  <a class="logo" href="/"><img src="/assets/logo.png" alt="" width="34" height="34"><span>CS2 <b>VAULT</b></span></a>
+  <nav aria-label="Main"><a href="/tour/" aria-current=page>Tour</a><a href="/guides/">Tax guides</a><a href="/pricing/">Pricing</a><a href="/security/">Security</a></nav>
   <a class="btn" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download</a>
 </div></header>
 
@@ -56,7 +44,7 @@ header .btn{min-height:42px;padding:0 18px;font-size:17px}
 .hero video{width:100%;margin-top:44px;aspect-ratio:16/9;background:#0a140d}
 </style>
 <section class="hero"><div class="in">
-  <h1>Know what your skins would really pay you</h1>
+  <h1>See CS2 Vault in 72 seconds</h1>
   <p>CS2 Vault tracks every case, skin and sticker you hold, prices it on CSFloat and Steam, and shows what’s left after fees. It keeps count of your capital gains too.</p>
   <div class="cta"><a class="btn" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download free for Windows</a><a class="btn alt" href="#look">Look around the app</a></div>
   <div class="note">Every new install includes 14 days of Vault Pro. No card, no account.</div>
@@ -160,10 +148,9 @@ header .btn{min-height:42px;padding:0 18px;font-size:17px}
 <style>
 .last{background:var(--accent);color:#1b1206;padding:clamp(56px,7vw,96px) 0;text-align:center}.last h2{font-size:clamp(44px,7vw,88px)}
 .last .btn{background:#10200f;color:#fff;margin-top:28px}.last .btn:hover{background:#1b3a22}
-footer{padding:30px 0 50px;font-size:14px;color:#8fa297}footer .in{display:flex;flex-wrap:wrap;gap:10px 26px}footer a{color:#a9bab0}footer p{flex-basis:100%;max-width:none;color:#8fa297}
 </style>
 <section class="last"><div class="in"><h2>Know what you keep</h2><a class="btn" href="https://github.com/Rudizzle123/cs2vault-electron/releases/latest">Download free for Windows</a></div></section>
-<footer><div class="in"><a href="https://cs2vault.app/guides/">Tax guides</a><a href="https://cs2vault.app/pricing/">Pricing</a><a href="https://cs2vault.app/security/">Security</a><a href="https://cs2vault.app/privacy/">Privacy</a><a href="https://cs2vault.app/terms/">Terms</a><p>© 2026 CS2 Vault. Not affiliated with Valve, Steam or CSFloat.</p></div></footer>
+<footer class="foot"><div class="in"><a href="/tour/">Tour</a><a href="/guides/">Tax guides</a><a href="/pricing/">Pricing</a><a href="/security/">Security</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/refund/">Refunds</a><a href="https://www.youtube.com/@cs2vaultapp">YouTube</a><p>© 2026 CS2 Vault. Not affiliated with Valve, Steam or CSFloat.</p></div></footer>
 
 <script>{
 const S=[['Holdings','holdings','Everything you own, in one table','What you paid, both live prices, a 30-day line and the profit on every item. Search it, filter it, sort it, or click a line for the full price chart.'],
