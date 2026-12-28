@@ -11,7 +11,7 @@ Last updated: 28 December 2026 (v3.19.1: Pro unlock box removed, prices set) | C
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
 **Website (28 Dec):** new tour page at `/tour/` (`website/tour/`): 72-second film, app screens and Free v Pro. All figures on it are a made-up sample portfolio. Website only, no version bump.
-**Direction update (28 Dec):** Rudi wants to market the app again, so the launch gate is back on. Selling as a sole trader (Rudi Langford). Price: £5.99/mo or £39/yr in the UK (VAT included), $6.99/$49 elsewhere. Still blocking paid ads: Paddle not set up, installer unsigned, website visits not counted. The tax report also only covers the current tax year.
+**Direction update (28 Dec):** Rudi wants to market the app again, so the launch gate is back on. Selling as a sole trader (Rudi Langford). Price: £5.99/mo or £39/yr in the UK (VAT included), $6.99/$49 elsewhere. Still blocking paid ads: Paddle not set up, installer unsigned. Cloudflare Web Analytics is on for the website since 28 Dec, and the privacy page says so. The tax report also only covers the current tax year.
 
 **Still to confirm:** v3.14.0 opens on Rudi's PC with holdings unchanged.
 
