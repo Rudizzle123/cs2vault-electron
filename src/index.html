@@ -975,7 +975,8 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
 
   <div class="tab-panel neo" id="tab-history">
     <div class="tab-head">
-      <div><div class="tab-title">Tax so far</div><div class="hint">Estimate only, not tax advice</div></div>
+      <div><div class="tab-title" id="cgtTitle">Tax so far</div><div class="hint">Estimate only, not tax advice</div></div>
+      <select id="cgtYearSel" aria-label="Tax year for the summary and report" onchange="setCgtYear(this.value)" style="display:none;"></select>
       <button class="btn btn-secondary" onclick="openCashOutCalc()">Cash out calculator <span id="proBadgeCashOut" class="pro-inline-badge" style="display:none;">PRO</span></button>
       <button class="btn btn-secondary" onclick="exportHistoryCSV()">Export CSV <span id="proBadgeExportHist" class="pro-inline-badge" style="display:none;">PRO</span></button>
       <button class="btn btn-secondary" onclick="exportCGTReport()">Export CGT report <span id="proBadgeCGTReport" class="pro-inline-badge" style="display:none;">PRO</span></button>

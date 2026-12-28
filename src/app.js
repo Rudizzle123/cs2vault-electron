@@ -2694,6 +2694,8 @@ function allocFilterClick(filter) {
 //   code, name, taxCurrency
 //   taxYearStart(now) -> 'YYYY-MM-DD'   (year boundary)
 //   taxYearLabel(now) -> string         (e.g. '2025/26' or '2026')
+//   rulesFrom 'YYYY-MM-DD'              (start of the first tax year these rates and allowance
+//                                        apply to. Earlier years show gains only, no tax)
 //   allowance                           (annual exemption/Freigrenze in tax currency; 0 = none)
 //   allowanceIsCliff                    (DE: allowance is a Freigrenze — total gains < it
 //                                        are fully tax-free, but at/above it the WHOLE gain
@@ -2841,6 +2843,7 @@ function _disposalAcqDate(rc) {
 const TAX_PROFILES = {
   UK: {
     code: 'UK', name: 'United Kingdom', taxCurrency: 'GBP',
+    rulesFrom: '2025-04-06',
     taxYearStart(now) {
       now = now || new Date();
       const y = now.getFullYear(), m = now.getMonth() + 1;
@@ -2876,6 +2879,7 @@ const TAX_PROFILES = {
   },
   US: {
     code: 'US', name: 'United States', taxCurrency: 'USD',
+    rulesFrom: '2025-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 0,                    // no blanket annual capital-gains exemption
@@ -2897,6 +2901,7 @@ const TAX_PROFILES = {
   },
   DE: {
     code: 'DE', name: 'Germany', taxCurrency: 'EUR',
+    rulesFrom: '2024-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 1000,                 // \u00a723 EStG Freigrenze (\u20ac600 historically, \u20ac1,000 from 2024)
@@ -2919,6 +2924,7 @@ const TAX_PROFILES = {
   },
   CA: {
     code: 'CA', name: 'Canada', taxCurrency: 'CAD',
+    rulesFrom: '2025-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 0,                    // no separate annual capital-gains exemption for this asset class
@@ -2939,6 +2945,7 @@ const TAX_PROFILES = {
   },
   SE: {
     code: 'SE', name: 'Sweden', taxCurrency: 'SEK',
+    rulesFrom: '2025-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 0,                    // no general allowance for this asset class (the SEK 50k
@@ -2954,6 +2961,7 @@ const TAX_PROFILES = {
   },
   PL: {
     code: 'PL', name: 'Poland', taxCurrency: 'PLN',
+    rulesFrom: '2025-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 0,                    // the 30,000 z\u0142 tax-free amount covers ALL income on the scale, so
@@ -2970,6 +2978,7 @@ const TAX_PROFILES = {
   },
   AU: {
     code: 'AU', name: 'Australia', taxCurrency: 'AUD',
+    rulesFrom: '2024-07-01',
     // Australian tax year: 1 July \u2013 30 June.
     taxYearStart(now) {
       now = now || new Date();
@@ -3003,6 +3012,7 @@ const TAX_PROFILES = {
   },
   NO: {
     code: 'NO', name: 'Norway', taxCurrency: 'NOK',
+    rulesFrom: '2025-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 0,
@@ -3017,6 +3027,7 @@ const TAX_PROFILES = {
   },
   DK: {
     code: 'DK', name: 'Denmark', taxCurrency: 'DKK',
+    rulesFrom: '2026-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     allowance: 0,
@@ -3035,6 +3046,7 @@ const TAX_PROFILES = {
   },
   FI: {
     code: 'FI', name: 'Finland', taxCurrency: 'EUR',
+    rulesFrom: '2025-01-01',
     taxYearStart(now) { return (now || new Date()).getFullYear() + '-01-01'; },
     taxYearLabel(now) { return String((now || new Date()).getFullYear()); },
     // \u20ac1,000 small-sales exemption: tax-free only if TOTAL annual sale proceeds are
@@ -3544,10 +3556,48 @@ function _enrichDisposal(t, gainMap, profile) {
   return { trade: t, gross, fee, netRealised, costBasis, gain, acqDate, classification: cls };
 }
 
-function calculateCGT() {
+// Tax year helpers. A year is identified by its first day, 'YYYY-MM-DD'. Dates are read
+// at midday so a time zone can't move a sale into the day (or tax year) before.
+function _taxYearOf(profile, dateStr) { return profile.taxYearStart(new Date(dateStr.slice(0, 10) + 'T12:00:00')); }
+function _nextTaxYear(yearStart) { return (Number(yearStart.slice(0, 4)) + 1) + yearStart.slice(4); }
+// Years to offer: this one, plus every earlier one with a dated sale. Newest first.
+function _taxYearsWithSales(profile, trades, today) {
+  const now = _taxYearOf(profile, today);
+  const years = new Set([now]);
+  trades.forEach(t => {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(t.sellDate || '')) return;
+    const y = _taxYearOf(profile, t.sellDate);
+    if (y < now) years.add(y);
+  });
+  return Array.from(years).sort().reverse();
+}
+let _cgtYear = null; // year picked on Trade History, null = the current one
+
+// The picked year if it is still on offer (it may not be after a country change).
+function _pickedTaxYear() {
+  return _cgtYear && _taxYearsWithSales(getActiveTaxProfile(), tradeHistory, todayStr()).indexOf(_cgtYear) >= 0 ? _cgtYear : null;
+}
+function setCgtYear(v) { _cgtYear = v; renderCGTSummary(); }
+
+function renderCgtYearPicker() {
+  const sel = document.getElementById('cgtYearSel');
+  if (!sel) return;
   const profile = getActiveTaxProfile();
-  const taxYearStart = profile.taxYearStart(new Date());
-  const taxYear = profile.taxYearLabel(new Date());
+  const years = tradeHistory.length ? _taxYearsWithSales(profile, tradeHistory, todayStr()) : [];
+  const picked = _pickedTaxYear() || years[0];
+  sel.style.display = years.length > 1 ? '' : 'none';
+  sel.innerHTML = years.map((y, i) => '<option value="' + y + '"' + (y === picked ? ' selected' : '') + '>' +
+    escHtml(profile.taxYearLabel(new Date(y + 'T12:00:00'))) + (i === 0 ? ' (this year)' : '') + '</option>').join('');
+  document.getElementById('cgtTitle').textContent = !years.length || picked === years[0] ? 'Tax so far' : 'Tax for ' + profile.taxYearLabel(new Date(picked + 'T12:00:00'));
+}
+
+// yearStart: first day of the tax year to work out. Leave it out for the current year.
+function calculateCGT(yearStart) {
+  const profile = getActiveTaxProfile();
+  const currentYear = _taxYearOf(profile, todayStr());
+  const taxYearStart = yearStart || currentYear;
+  const taxYear = profile.taxYearLabel(new Date(taxYearStart + 'T12:00:00'));
+  const taxYearNext = _nextTaxYear(taxYearStart);
   const method = getCostBasisMethod();
   const allowance = profile.allowance || 0;
   const inclusionRate = profile.inclusionRate != null ? profile.inclusionRate : 1;
@@ -3580,7 +3630,7 @@ function calculateCGT() {
     };
   };
 
-  const inYear = tradeHistory.filter(t => t.sellDate >= taxYearStart);
+  const inYear = tradeHistory.filter(t => t.sellDate >= taxYearStart && t.sellDate < taxYearNext);
 
   // CHOSEN position: apply the profile's disposal definition (UK excludes Steam Wallet;
   // other profiles count every sale). This is the live, default figure.
@@ -3598,7 +3648,7 @@ function calculateCGT() {
   const yearTrades = chosenTrades;
 
   return Object.assign({
-    taxYear, taxYearStart, yearTrades, inYear, inclSteam, method, gainMap,
+    taxYear, taxYearStart, isPastYear: taxYearStart < currentYear, rulesKnown: taxYearStart >= profile.rulesFrom, yearTrades, inYear, inclSteam, method, gainMap,
     profile, taxCurrency: profile.taxCurrency, disposals: chosenDisp,
     allDisposals: allDisp, excludesAny: chosenTrades.length !== inYear.length,
   }, chosen);
@@ -3611,8 +3661,8 @@ function calculateCGT() {
 // Returns the calculateCGT() object plus a `taxFx` map { tradeId -> {grossTax,
 // costBasisTax, feeTax, gainTax} } and rendered string fields. UK short-circuits
 // (taxCurrency GBP) so figures pass through unchanged and round-trip exactly.
-async function calculateCGTWithTaxCurrency() {
-  const cgt = calculateCGT();
+async function calculateCGTWithTaxCurrency(yearStart) {
+  const cgt = calculateCGT(yearStart);
   const ccy = cgt.taxCurrency;
   cgt.taxFx = {};
   if (ccy === 'GBP') return cgt; // UK: no conversion needed
@@ -3651,12 +3701,19 @@ function fmtTaxCcy(v, ccy, dp) {
   return (v < 0 ? '-' : '') + sym + Math.abs(Number(v)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 
+let _cgtRun = 0; // a slow exchange-rate lookup must not overwrite a newer pick
 async function renderCGTSummary() {
   const el = document.getElementById('cgtSummary');
   if (!el) return;
+  renderCgtYearPicker();
+  const year = _pickedTaxYear(), run = ++_cgtRun;
   if (!tradeHistory.length) { el.innerHTML = ''; return; }
 
-  const cgt = await calculateCGTWithTaxCurrency();
+  el.style.opacity = '.35'; // old figures stay faded until the new ones are ready
+  let cgt;
+  try { cgt = await calculateCGTWithTaxCurrency(year); }
+  finally { if (run === _cgtRun) el.style.opacity = ''; }
+  if (run !== _cgtRun) return;
   const profile = cgt.profile;
   const ccy = cgt.taxCurrency;
   const isUK = profile.code === 'UK';
@@ -3739,7 +3796,11 @@ async function renderCGTSummary() {
         ${profile.code === 'CA' ? `<div style="font-size:12px;color:var(--text2);margin-top:2px;">50% inclusion applied to taxable</div>` : ''}
         ${profile.lossNote && lossesTax > 0 ? `<div style="font-size:12px;color:var(--text2);margin-top:2px;">${profile.lossNote}</div>` : ''}
       </div>
-      <div class="cgt-card">
+      ${!cgt.rulesKnown ? `<div class="cgt-card">
+        <div class="cgt-card-label">Total sales</div>
+        <div class="cgt-card-val">${f(isUK ? cgt.totalProceeds : proceedsTax, 2)}</div>
+        <div style="font-size:12px;color:var(--text2);margin-top:2px;">before fees</div>
+      </div>` : `<div class="cgt-card">
         <div class="cgt-card-label">${allowanceCardLabel}</div>
         <div style="display:flex;align-items:center;gap:6px;">
           <div class="cgt-card-val">${allowance > 0 ? f(allowanceUsedTax, 0) + ' / ' + fmtTaxCcy(allowance, ccy, 0) : f(taxableGainTax, 0)}</div>
@@ -3762,9 +3823,11 @@ async function renderCGTSummary() {
         <div style="font-size:12px;color:var(--text2);margin-top:2px;">${taxableGainTax > 0 ? _rateBandLabel(profile) : (allowance > 0 ? 'Within allowance' : 'No taxable gain')}</div>
         ${steamDiffers && incl.taxableGain > 0 ? `<div style="font-size:12px;color:var(--text2);margin-top:4px;">incl. Steam: ${fmtGBP(incl.taxBasic, 2)} – ${fmtGBP(incl.taxHigher, 2)}</div>` : ''}
       </div>
+`}
     </div>
     <div class="cgt-foot">
       Cost basis: ${costBasisMethodLabel(cgt.method)}${cgt.method === 'pooling' && isUK ? ', with same-day and 30-day rules' : ''}${!isUK ? '. Figures in ' + ccy + ' at the exchange rate on each trade date' : ''}.
+      ${!cgt.rulesKnown ? '<div style="color:var(--accent);">' + _oldYearNote(profile) + '</div>' : ''}
       ${usBreakdown ? '<div>' + _usBucketChips(cgt, f) + '</div>' : ''}
       ${exemptCount > 0 ? `<div style="color:var(--green);">${exemptCount} disposal${exemptCount !== 1 ? 's' : ''} exempt (held over 1 year)</div>` : ''}
       ${flagged > 0 ? `<div style="color:var(--accent);">${flagged} disposal${flagged !== 1 ? 's' : ''} with no purchase date (treated conservatively)</div>` : ''}
@@ -3799,6 +3862,7 @@ function _cgtPlannerStrip(cgt, netTax, f) {
   const today = new Date(todayStr() + 'T00:00:00');
   const daysLeft = Math.max(0, Math.round((end - today) / 86400000));
   const endLabel = end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (cgt.isPastYear) return '<div class="cgt-plan"><div class="cgt-plan-head">This tax year ended on ' + endLabel + '</div></div>';
   const allowance = profile.allowance || 0;
   const isCliff = !!(profile.allowanceIsCliff || profile.allowanceIsProceedsCliff);
   const parts = [];
@@ -3831,6 +3895,12 @@ function _cgtPlannerStrip(cgt, netTax, f) {
   return '<div class="cgt-plan">' +
     '<div class="cgt-plan-head">Tax year ends ' + endLabel + ' · <span style="color:' + (daysLeft <= 60 ? 'var(--red)' : 'var(--text2)') + ';">' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' left</span></div>' +
     parts.join('') + '</div>';
+}
+
+// Shown for years before the profile's rulesFrom, where no tax is worked out.
+function _oldYearNote(profile) {
+  return 'No tax estimate for this year. CS2 Vault only has the ' + profile.name + ' rules from ' +
+    profile.taxYearLabel(new Date(profile.rulesFrom + 'T12:00:00')) + ' onwards, and rates or allowances may have been different.';
 }
 
 // Tax-rate band label for the Est. Tax card.
@@ -3867,7 +3937,7 @@ async function exportCGTReport() {
     showProToast('taxReportExport');
     return;
   }
-  const cgt = await calculateCGTWithTaxCurrency();
+  const cgt = await calculateCGTWithTaxCurrency(_pickedTaxYear());
   const profile = cgt.profile;
   const ccy = cgt.taxCurrency;
   const isUK = profile.code === 'UK';
@@ -3908,6 +3978,10 @@ async function exportCGTReport() {
     [`Total Fees Paid (${cs}),${f(feesT)}`],
     [`Net Gain/Loss (${cs}),${f(netT)}`],
   ];
+  if (!cgt.rulesKnown) {
+    rows.push([`Total Sale Proceeds (${cs}),${f(isUK ? cgt.totalProceeds : proceedsT)}`]);
+    rows.push([`Tax Estimate,"${_oldYearNote(profile)}"`]);
+  } else {
   if ((profile.allowance || 0) > 0) {
     if (profile.allowanceIsProceedsCliff) {
       rows.push([`Small-Sales Exemption (proceeds cliff) (${cs}),${f(profile.allowance)}`]);
@@ -3936,6 +4010,7 @@ async function exportCGTReport() {
     rows.push([`Estimated Tax (high band) (${cs}),${f(higherT)}`]);
   } else {
     rows.push([`Estimated Tax (indicative) (${cs}),${f(basicT)}`]);
+  }
   }
   if (cgt.exemptCount > 0) rows.push([`Exempt Disposals (held > 1 year),${cgt.exemptCount}`]);
   rows.push(['']);
@@ -4151,7 +4226,7 @@ function tradeRow(t, profile) {
   const pct = cost > 0 ? (net / cost) * 100 : null;
   const feePct = gross > 0 ? (fee / gross) * 100 : Number(t.feePercent) || 0;
   const dated = !!(t.sellDate && !isNaN(new Date(t.sellDate).getTime()));
-  const year = dated ? profile.taxYearLabel(new Date(t.sellDate)) : null;
+  const year = dated ? profile.taxYearLabel(new Date(/^\d{4}-\d{2}-\d{2}/.test(t.sellDate) ? t.sellDate.slice(0, 10) + 'T12:00:00' : t.sellDate)) : null;
   return { t, qty, gross, fee, feePct, netRealised, cost, net, pct, dated, year,
            plat: tradePlatform(t), counts: profile.disposalCounts(t) };
 }

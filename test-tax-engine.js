@@ -226,5 +226,23 @@ checkBool('calendar year ends 31 Dec', e2.getFullYear() === 2026 && e2.getMonth(
 const e3 = _taxYearEnd('2026-07-01');
 checkBool('AU year (1 Jul) ends 30 Jun next year', e3.getFullYear() === 2027 && e3.getMonth() === 5 && e3.getDate() === 30, true);
 
+console.log('\n=== Tax year picker ===');
+const fnSrc = n => { const a = lineOf('^function ' + n + '\\('); return slice(a, fnEnd(a)); };
+eval(['_taxYearOf', '_nextTaxYear', '_taxYearsWithSales'].map(fnSrc).join('\n').replace(/^function (\w+)/gm, 'global.$1 = function') );
+const same = (name, got, want) => checkBool(name, JSON.stringify(got) === JSON.stringify(want), true);
+same('UK 5 Apr 2026 is in 2025/26', _taxYearOf(P.UK, '2026-04-05'), '2025-04-06');
+same('UK 6 Apr 2026 is in 2026/27', _taxYearOf(P.UK, '2026-04-06'), '2026-04-06');
+same('US 1 Jan 2027 is in 2027', _taxYearOf(P.US, '2027-01-01'), '2027-01-01');
+same('US 31 Dec 2026 is in 2026', _taxYearOf(P.US, '2026-12-31'), '2026-01-01');
+same('AU 30 Jun 2026 is in 2025/26', _taxYearOf(P.AU, '2026-06-30'), '2025-07-01');
+same('Next UK year', _nextTaxYear('2025-04-06'), '2026-04-06');
+const sold = d => ({ sellDate: d });
+same('1 Jan 2027: US can still pick 2026', _taxYearsWithSales(P.US, [sold('2026-05-01'), sold('2024-05-01')], '2027-01-01'), ['2027-01-01', '2026-01-01', '2024-01-01']);
+same('No old sales: only this year', _taxYearsWithSales(P.UK, [sold('2026-05-01')], '2026-12-28'), ['2026-04-06']);
+same('Undated and future sales add no year', _taxYearsWithSales(P.UK, [sold(''), sold(null), sold('2027-05-01')], '2026-12-28'), ['2026-04-06']);
+Object.keys(P).forEach(c => same(c + ' rulesFrom is the first day of a tax year', _taxYearOf(P[c], P[c].rulesFrom), P[c].rulesFrom));
+checkBool('UK rules cover 2025/26 (due 31 Jan 2027)', P.UK.rulesFrom <= '2025-04-06', true);
+checkBool('All rules cover calendar 2026', Object.keys(P).every(c => P[c].rulesFrom <= '2026-01-01'), true);
+
 console.log(`\n--- ${pass} passed, ${fail} failed ---`);
 process.exit(fail ? 1 : 0);
