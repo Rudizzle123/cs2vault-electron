@@ -51,6 +51,9 @@ jobs:
       - name: Tax matching tests
         run: node test-uk-matching.js
 
+      - name: Pattern price tests
+        run: node test-patterns.js
+
       - name: Decide whether this version needs releasing
         id: version
         env:

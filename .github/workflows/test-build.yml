@@ -28,6 +28,7 @@ jobs:
           node test-sell-listings.js
           node test-buy-orders.js
           node test-uk-matching.js
+          node test-patterns.js
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-artifact@v4

@@ -1,0 +1,26 @@
+/* Pattern template prices. Run: node test-patterns.js */
+const p = require('./src/pattern-prices.js');
+let pass = 0, fail = 0;
+const check = (n, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); console.log((ok ? 'PASS  ' : 'FAIL  ') + n + (ok ? '' : '  (got ' + JSON.stringify(got) + ')')); ok ? pass++ : fail++; };
+check('numbers with commas and spaces', p.parseSeeds('555, 352 873'), [555, 352, 873]);
+check('repeats dropped', p.parseSeeds('555,555'), [555]);
+check('empty', p.parseSeeds(''), []);
+check('0 is a real pattern', p.parseSeeds('0'), [0]);
+check('over 1000 refused', p.parseSeeds('1001'), null);
+check('decimals refused', p.parseSeeds('4.49'), null);
+check('minus refused', p.parseSeeds('-5'), null);
+const N = 'Galil AR | Sandstorm (Field-Tested)', L = (price, seed, type, name) => ({ price, type: type || 'buy_now', item: { paint_seed: seed, market_hash_name: name || N } });
+check('cheapest of the pattern', p.cheapest([L(900, 449), L(700, 449)], 449, N), { seed: 449, cents: 700, count: 2 });
+check('other patterns ignored, even if CSFloat sends them', p.cheapest([L(50, 12), L(900, 449)], 449, N), { seed: 449, cents: 900, count: 1 });
+check('auctions ignored', p.cheapest([L(1, 449, 'auction')], 449, N), null);
+check('other wear ignored', p.cheapest([L(100, 449, null, 'Galil AR | Sandstorm (Minimal Wear)')], 449, N), null);
+check('nothing listed', p.cheapest([], 449, N), null); check('no answer', p.cheapest(null, 449, N), null);
+const pat = { seed: 449, similar: [555] };
+check('listed now', p.describe(pat, { seed: 449, price: 7, count: 1, seenAt: 5, checkedAt: 5 }).state, 'listed');
+check('gone since', p.describe(pat, { seed: 449, price: 7, count: 1, seenAt: 5, checkedAt: 9 }).state, 'last-seen');
+check('a similar one', p.describe(pat, { seed: 555, price: 7, count: 1, seenAt: 5, checkedAt: 5 }).own, false);
+check('never seen', p.describe(pat, { checkedAt: 9 }).state, 'none'); check('not checked', p.describe(pat, undefined).state, 'unchecked');
+check('price of a pattern no longer compared is dropped', p.valid({ seed: 449, similar: [] }, { seed: 555, price: 7 }), false);
+check('no pattern set', p.describe(null, { price: 1 }), null);
+console.log('\n--- ' + pass + ' passed, ' + fail + ' failed ---');
+process.exit(fail ? 1 : 0);

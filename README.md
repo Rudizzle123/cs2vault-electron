@@ -29,6 +29,7 @@ Professional CS2 investment portfolio tracker built with Electron. Track holding
 - `cs2vault_price_log` — per-item price history from refreshes
 - `cs2vault_steam_history` — Steam Market historical price data (parsed from listing pages)
 - `cs2vault_case_supply` — Steam listing counts for cases over time, keyed by market hash
+- `cs2vault_pattern_prices` — last CSFloat price seen for each tracked pattern template, keyed by item
 - `cs2vault_case_history` — daily Steam prices for cases held, last 100 days (re-fetchable, not in backups)
 - `cs2vault_fx_cache` — historical FX rates (keyed `date|from|to`, cached permanently)
 - `cs2vault_display_currency` — display currency setting (default GBP)

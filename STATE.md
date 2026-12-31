@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 31 December 2026 (v3.22.0: 30-day rule fixed, cases table) | Current version: v3.22.0
+Last updated: 31 December 2026 (v3.23.0: pattern template prices) | Current version: v3.23.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.22.0 (31 Dec: UK 30-day rule fixed, Case Intel replaced by a cases table on Analytics, code check; v3.21.0 28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.23.0 (31 Dec: pattern template prices; v3.22.0 the same day: UK 30-day rule fixed, Case Intel replaced by a cases table on Analytics, code check; v3.21.0 28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -26,6 +26,18 @@ Last updated: 31 December 2026 (v3.22.0: 30-day rule fixed, cases table) | Curre
 ---
 
 ## What's Been Built (Complete)
+
+### v3.23.0 — Pattern template prices ✅
+No tax-engine, import, Steam login or updater changes. New saved data only. Shipped without a test build, at Rudi's request.
+
+- **Holdings and play skins** can have a pattern template, similar patterns and a "use for profit and totals" tick (More options): `item.pattern = { seed, similar, use }`
+- **Price:** cheapest fixed-price CSFloat listing of that pattern in the same wear (`paint_seed`, one request each). Similar patterns are only asked for when the item's own isn't for sale. The pattern is checked on every listing returned
+- **Not for sale:** the last price seen stays, with its date. A failed request changes nothing
+- **Data:** new key `cs2vault_pattern_prices`, kept apart from `item.prices`. In `STORE_KEYS`, backup, restore and Clear All
+- **RULE:** `getBestPrice()` returns the pattern price when ticked. `getMarketPrice()` is always the ordinary one; use it for anything compared with price history
+- **Steam** isn't used: how to ask it for a pattern wasn't found
+- **Not checked:** the app's own request to CSFloat with `paint_seed`
+- **Tests:** new `test-patterns.js` (20), in both workflows. Logic is in `src/pattern-prices.js`
 
 ### v3.22.0 — 30-day rule fixed, Case Intel cut down to a table, code check ✅
 **Changes saved data** (new fields only, nothing rewritten). A test build was made, but Rudi chose to ship without trying it, after taking a backup. No import, Steam login or updater changes.

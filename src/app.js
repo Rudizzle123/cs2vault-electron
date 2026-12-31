@@ -136,7 +136,8 @@ function _logSnapshot(o) {
     origCurrency: o.origCurrency || 'GBP',
     origAmount: (o.origAmount != null ? o.origAmount : o.buyPrice),
     buyDate: o.buyDate || '',
-    marketHash: o.marketHash || ''
+    marketHash: o.marketHash || '',
+    pattern: _patternText(o.pattern)
   };
 }
 
@@ -145,7 +146,7 @@ function _logDiff(before, after) {
   const fields = [
     ['name', 'Name'], ['type', 'Type'], ['qty', 'Qty'],
     ['origAmount', 'Buy price'], ['origCurrency', 'Currency'],
-    ['buyDate', 'Buy date'], ['marketHash', 'Market hash']
+    ['buyDate', 'Buy date'], ['marketHash', 'Market hash'], ['pattern', 'Pattern']
   ];
   const out = [];
   fields.forEach(([k, label]) => {
@@ -1894,9 +1895,79 @@ async function fetchSteamPrices(marketHashName) {
 
 const CHARM_NAMES = Object.keys(CHARM_PATTERNS);
 
+// ---- Pattern template prices (v3.23.0) ----
+// item.pattern = { seed, similar: [], use }. What was found is saved apart from the item,
+// so a price refresh can't wipe the last price seen: { itemId: { seed, price, count, seenAt, checkedAt } }.
+// price is GBP. seenAt is when a copy was last for sale, checkedAt when the app last looked.
+const PATTERN_KEY = 'cs2vault_pattern_prices';
+let _patRaw, _pat;
+function loadPatternPrices() {
+  const raw = window._store[PATTERN_KEY];
+  if (!_pat || raw !== _patRaw) { _patRaw = raw; try { _pat = JSON.parse(raw) || {}; } catch { _pat = {}; } }
+  return _pat;
+}
+
+// Asks for the item's own pattern first. The similar ones only count when it isn't for sale.
+// CSFloat only: it's the one place the app can ask for a pattern.
+async function updatePatternPrice(item) {
+  if (!item.pattern || !item.marketHash || !getApiKey()) return;
+  let found = null;
+  for (const seed of [item.pattern.seed, ...(item.pattern.similar || [])]) {
+    if (found && found.seed === item.pattern.seed) break;
+    const res = await window.cs2vault.fetch('https://csfloat.com/api/v1/listings?market_hash_name=' + encodeURIComponent(item.marketHash) +
+      '&paint_seed=' + seed + '&limit=10&sort_by=lowest_price&type=buy_now', { 'Authorization': getApiKey() });
+    if (res.status !== 200) { console.warn('[Pattern] HTTP ' + res.status + ' for ' + item.name + ' #' + seed); return; }   // keep what was known
+    const body = JSON.parse(res.body);
+    const hit = patternPrices.cheapest(Array.isArray(body) ? body : body.data, seed, item.marketHash);
+    if (hit && (!found || hit.cents < found.cents)) found = hit;
+  }
+  const now = Date.now(), rate = await getGBPRate();
+  const all = {};   // only items that still exist
+  const old = loadPatternPrices();
+  [...holdings, ...skins].forEach(x => { if (old[x.id]) all[x.id] = old[x.id]; });
+  all[item.id] = found ? { seed: found.seed, price: found.cents / 100 * rate, count: found.count, seenAt: now, checkedAt: now } : { ...all[item.id], checkedAt: now };
+  window._storeSet(PATTERN_KEY, JSON.stringify(all));
+}
+
+// The pattern price, if the item is set to use it and one has been seen.
+function getPatternPrice(item) {
+  const saved = item.pattern && item.pattern.use ? loadPatternPrices()[item.id] : null;
+  return patternPrices.valid(item.pattern, saved) ? saved.price : null;
+}
+
+// The line under an item's name
+function patternHtml(item) {
+  const d = patternPrices.describe(item.pattern, loadPatternPrices()[item.id]);
+  if (!d) return '';
+  const day = d.seenAt ? fmtDay(localDateStr(new Date(d.seenAt))) : '';
+  const text = d.state === 'unchecked' ? (item.marketHash ? 'price not checked yet' : 'add a market name to track it')
+    : d.state === 'none' ? 'none for sale on CSFloat'
+    : (d.own ? '' : 'none for sale, similar #' + d.seed + ' ') + (d.state === 'listed' ? 'from ' + fmtMoneyLoc(d.price, 2) + ' on CSFloat' : 'last seen at ' + fmtMoneyLoc(d.price, 2) + ' on ' + day);
+  const used = getPatternPrice(item) != null;
+  return '<small class="pattern" title="Cheapest asking price for this pattern in the same wear.' + (used ? ' Used for profit and totals.' : ' Not used for profit or totals.') + '">Pattern ' + item.pattern.seed + ': ' + text + (used ? ' \u00b7 used for profit' : '') + '</small>';
+}
+
+function patternForm(prefix, item) {
+  const p = item && item.pattern;
+  document.getElementById(prefix + 'Pattern').value = p ? p.seed : '';
+  document.getElementById(prefix + 'Similar').value = p ? (p.similar || []).join(', ') : '';
+  document.getElementById(prefix + 'PatternUse').checked = !!(p && p.use);
+}
+// Returns the pattern typed in, null for none, or undefined (after a message) if it's wrong
+function readPattern(prefix) {
+  const val = id => document.getElementById(prefix + id).value;
+  const own = patternPrices.parseSeeds(val('Pattern')), similar = patternPrices.parseSeeds(val('Similar'));
+  if (!own || own.length > 1) { toast('The pattern template is one number from 0 to 1000', 'error'); return undefined; }
+  if (!similar || similar.length > 10) { toast('Similar patterns are up to 10 numbers from 0 to 1000', 'error'); return undefined; }
+  if (!own.length) { if (similar.length) { toast('Enter your own pattern template first', 'error'); return undefined; } return null; }
+  return { seed: own[0], similar: similar.filter(n => n !== own[0]), use: document.getElementById(prefix + 'PatternUse').checked };
+}
+const _patternText = p => p ? [p.seed, ...(p.similar || [])].join(', ') + (p.use ? ' (used for profit)' : '') : '';
+
 // CSFloat lane — skip for agents (not tradeable on CSFloat). Returns prices object or null.
 async function fetchCSFloatLane(item) {
   if (item.type === 'agent') return null;
+  try { await updatePatternPrice(item); } catch (e) { console.warn('[Pattern] Failed for ' + item.name + ':', e.message); }
   try {
     return await fetchCSFloatPrices(item.marketHash, item.name);
   } catch(e) { console.warn('[MultiPrice] CSFloat failed:', e.message); return null; }
@@ -2287,6 +2358,11 @@ const typeLabels = { agent:'Agent', charm:'Charm', skin:'Skin', case:'Case', sti
 const typeBadge  = { skin:'badge-skin', case:'badge-case', sticker:'badge-sticker', armory:'badge-armory', knife:'badge-knife' };
 
 function getBestPrice(item) {
+  const pattern = getPatternPrice(item);
+  return pattern != null ? pattern : getMarketPrice(item);
+}
+// The ordinary price, whatever the pattern. Price history is made of these.
+function getMarketPrice(item) {
   if (!item.prices) return null;
   if (item.prices.platforms) {
     const plats = item.prices.platforms;
@@ -2402,7 +2478,7 @@ function renderHoldings() {
 
     return `<tr data-id="${item.id}" ${target && best && best >= target ? 'class="on-target"' : ''}>
       <td class="bulk-col" style="text-align:center;"><input type="checkbox" class="bulk-cb" ${_bulkSel.has(item.id) ? 'checked' : ''} onclick="bulkToggleOne('${item.id}', this.checked)"></td>
-      <td><div class="item-name">${escHtml(shortName)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Orders tab">' + listed + ' selling</span>' : ''}${subHtml}${targetHtml}</div></td>
+      <td><div class="item-name">${escHtml(shortName)}${item.isTuf ? '<span class="tuf-badge">TUF</span>' : ''}${item.steamFunded ? '<span class="bridge-badge" title="Bought with Steam balance — sell before the tax year ends">Bridge</span>' : ''}${listed ? '<span class="selling-badge" title="On the Orders tab">' + listed + ' selling</span>' : ''}${subHtml}${patternHtml(item)}${targetHtml}</div></td>
       <td><span class="type-badge ${typeBadge[item.type] || 'badge-skin'}">${typeLabels[item.type] || 'Other'}</span></td>
       <td class="mono r">${item.qty.toLocaleString()}</td>
       <td class="mono r">${fmtMoneyLoc(Number(item.buyPrice), 2)}</td>
@@ -2490,6 +2566,8 @@ const CSFLOAT_SALE_FEE = 0.02;
 // Price an item would list at on CSFloat. Items with no per-platform data
 // (typed in by hand) use the price that was entered, as the table does.
 function getCashPrice(item) {
+  const pattern = getPatternPrice(item);
+  if (pattern != null) return pattern;
   if (!item.prices) return null;
   if (item.prices.platforms) return getPlatformPrice(item, 'csfloat');
   return getBestPrice(item);
@@ -4598,6 +4676,7 @@ function openAddModal() {
   document.getElementById('itemSteamFunded').checked = false;
   const ccyEl = document.getElementById('itemBuyCcy');
   if (ccyEl) ccyEl.value = getDisplayCurrency();
+  patternForm('item', null);
   openEntryWindow('item', false, 'Add to holdings');
 }
 // Blank means 1, as before. Zero or less is refused.
@@ -4667,6 +4746,7 @@ function openEditModal(id) {
   document.getElementById('itemIsTuf').checked = item.isTuf || false;
   document.getElementById('itemSteamFunded').checked = !!item.steamFunded;
   _itemCostAtOpen = _itemCostKey();
+  patternForm('item', item);
   openEntryWindow('item', true);
 }
 
@@ -4790,6 +4870,8 @@ async function saveItem() {
   const ccy = (document.getElementById('itemBuyCcy') || {}).value || 'GBP';
   const buyDate = document.getElementById('itemBuyDate').value;
   if (!validQty('itemQty')) return;
+  const pattern = readPattern('item');
+  if (pattern === undefined) return;
   const editId = document.getElementById('editId').value;
   const editing = editId && holdings.find(h => h.id === editId);
   const costUnchanged = !!editing && _itemCostKey() === _itemCostAtOpen;
@@ -4807,8 +4889,9 @@ async function saveItem() {
     marketHash: document.getElementById('itemMarketHash').value.trim(),
     notes: document.getElementById('itemNotes').value.trim(),
     isTuf: document.getElementById('itemIsTuf').checked,
-    steamFunded: document.getElementById('itemSteamFunded').checked
+    steamFunded: document.getElementById('itemSteamFunded').checked, pattern
   };
+  let savedId = editId, patternWas = editing ? _patternText(editing.pattern) : '';
   if (editId) {
     const item = holdings.find(h => h.id === editId);
     if (item) {
@@ -4831,10 +4914,12 @@ async function saveItem() {
     const newItem = { id: uid(), ...obj, prices: null };
     newItem.lots = [ makeLot(obj.qty, obj.buyPrice, buyDate, ccy, fx.fxRate, buyPriceEntered) ];
     holdings.push(newItem);
+    savedId = newItem.id;
     logActivity('add', 'holding', _logSnapshot(newItem), null);
   }
   saveData(holdings); renderHoldings(); updateStats(); closeModal('itemModal');
   toast(editId ? 'Item updated' : 'Item added!', 'success');
+  if (pattern && obj.marketHash && _patternText(pattern) !== patternWas) refreshSingleItem(savedId);
 }
 async function deleteItem(id) {
   if (!(await confirmDialog({ title: 'Delete holding', ok: 'Delete', danger: true, message: 'Delete this holding?' }))) return;
@@ -6518,7 +6603,7 @@ function renderSkins() {
       : '<span class="price-loading">No price yet</span>';
     const ago = p.fetchedAt ? timeAgo(p.fetchedAt) : 'Never';
     return `<tr data-id="${item.id}">
-      <td><div class="item-name">${escHtml(item.name)}${item.marketHash ? '' : '<small class="warn">No market name, so no prices</small>'}</div></td>
+      <td><div class="item-name">${escHtml(item.name)}${item.marketHash ? '' : '<small class="warn">No market name, so no prices</small>'}${patternHtml(item)}</div></td>
       <td class="mono r">${item.qty.toLocaleString()}</td>
       <td class="mono r">${fmtMoneyLoc(Number(item.buyPrice), 2)}</td>
       <td class="mono r">${fmtMoneyLoc(item.buyPrice * item.qty, 2)}</td>
@@ -6631,6 +6716,7 @@ function openAddSkinModal() {
   const scc = document.getElementById('skinBuyCcy');
   if (scc) scc.value = getDisplayCurrency();
   document.getElementById('skinBuyDate').value = todayStr();
+  patternForm('skin', null);
   openEntryWindow('skin', false, 'Add to Play Skins');
 }
 
@@ -6652,6 +6738,7 @@ function openEditSkinModal(id) {
   }
   document.getElementById('skinMarketHash').value = skin.marketHash || '';
   document.getElementById('skinBuyDate').value = skin.buyDate || '';
+  patternForm('skin', skin);
   openEntryWindow('skin', true);
 }
 
@@ -6660,6 +6747,8 @@ async function saveSkin() {
   const buyPriceEntered = parseFloat(document.getElementById('skinBuyPrice').value);
   const marketHash = document.getElementById('skinMarketHash').value.trim();
   if (!validQty('skinQty')) return;
+  const pattern = readPattern('skin');
+  if (pattern === undefined) return;
   if (!name || isNaN(buyPriceEntered) || buyPriceEntered <= 0) { toast('Fill in Name and Buy Price', 'error'); return; }
   const ccy = (document.getElementById('skinBuyCcy') || {}).value || 'GBP';
   const editId = document.getElementById('skinEditId').value;
@@ -6673,8 +6762,9 @@ async function saveSkin() {
     name, type: document.getElementById('skinType').value,
     qty: parseInt(document.getElementById('skinQty').value) || 1,
     buyPrice: +fx.base.toFixed(6), origCurrency: ccy, origAmount: buyPriceEntered, fxRate: fx.fxRate,
-    buyDate, marketHash
+    buyDate, marketHash, pattern
   };
+  let savedId = editId, patternWas = was ? _patternText(was.pattern) : '';
   // Re-read storage to stay safe against a concurrent price refresh.
   const live = loadSkins() || skins;
   if (editId) {
@@ -6685,11 +6775,13 @@ async function saveSkin() {
     if (diff.length) logActivity('edit', 'skin', after, diff);
   } else {
     const newSkin = { id: uid(), ...obj, prices: null };
+    savedId = newSkin.id;
     skins = [...live, newSkin];
     logActivity('add', 'skin', _logSnapshot(newSkin), null);
   }
   saveSkins(skins); renderSkins(); updateStats(); closeModal('skinModal');
   toast(editId ? 'Play skin updated' : 'Play skin added!', 'success');
+  if (pattern && marketHash && _patternText(pattern) !== patternWas) refreshSingleSkin(savedId);
 }
 
 async function deleteSkin(id) {
@@ -7624,6 +7716,7 @@ async function exportAllData() {
     priceLog:        window._store['cs2vault_price_log'] || null,
     steamHistory:    window._store['cs2vault_steam_history'] || null,
     caseSupply:      window._store['cs2vault_case_supply'] || null,
+    patternPrices:   window._store['cs2vault_pattern_prices'] || null,
   };
   const json = JSON.stringify(backup, null, 2);
   const filename = `cs2vault-backup-${todayStr()}.json`;
@@ -7660,6 +7753,7 @@ const BACKUP_FIELD_MAP = {
   priceLog: 'cs2vault_price_log',
   steamHistory: 'cs2vault_steam_history',
   caseSupply: 'cs2vault_case_supply',
+  patternPrices: 'cs2vault_pattern_prices',
 };
 const BACKUP_NEVER_DELETE = new Set(['cs2vault_licence', 'cs2vault_licence_state', 'cs2vault_trial_start']);
 
@@ -7719,7 +7813,7 @@ async function clearAllData() {
   // deliberately NOT cleared here — wiping a paid licence on "clear data" would
   // lock a paying customer out of a purchase they made. Use Settings → Remove
   // licence to sign out of Pro on this machine.
-  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply','cs2vault_case_history'];
+  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply','cs2vault_case_history','cs2vault_pattern_prices'];
   keys.forEach(k => {
     window._store[k] = null;
     window.cs2vault.store.delete(k);
@@ -7813,7 +7907,7 @@ function calculateTrends(items, days) {
     // price against a Steam baseline). Otherwise anchor on the live P&L price so
     // Trending always agrees with Holdings.
     const estimate = newest.source === 'steam' && !steamPriced;
-    const live = getBestPrice(item);
+    const live = getMarketPrice(item);
     const currentPrice = (!estimate && live != null && live > 0) ? live : newest.best;
     const change = ((currentPrice - oldest.best) / oldest.best) * 100;
     const totalValue = currentPrice * item.qty;

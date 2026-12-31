@@ -1444,6 +1444,12 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
             <label class="e-check"><input type="checkbox" id="itemIsTuf"><span>Trade-up filler (TUF)<small>Uses the Steam price for profit and loss.</small></span></label>
           </div>
           <div class="form-row"><label for="itemMarketHash">Market name</label><input type="text" id="itemMarketHash" placeholder="e.g. Recoil Case" oninput="updateEntryLink('item')"></div>
+          <div class="form-two">
+            <div class="form-row"><label for="itemPattern">Pattern template</label><input type="text" inputmode="numeric" id="itemPattern" placeholder="e.g. 449"></div>
+            <div class="form-row"><label for="itemSimilar">Similar patterns</label><input type="text" id="itemSimilar" placeholder="e.g. 555, 352"></div>
+          </div>
+          <div class="e-hint" style="margin:0;">Tracks the cheapest one for sale on CSFloat in the same wear. Similar patterns are used when yours isn't for sale.</div>
+          <label class="e-check"><input type="checkbox" id="itemPatternUse"><span>Use the pattern price for profit and totals<small>It's an asking price, so it can jump around.</small></span></label>
           <div class="form-row"><label for="itemNotes">Notes</label><textarea id="itemNotes" rows="2" style="resize:vertical"></textarea></div>
         </div>
       </details>
@@ -1480,6 +1486,12 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
         <div class="e-more">
           <div class="form-row"><label for="skinMarketHash">Market name</label><input type="text" id="skinMarketHash" placeholder="e.g. AK-47 | Asiimov (Field-Tested)" oninput="updateEntryLink('skin')"></div>
           <div class="e-hint" style="margin:0;">Agents use Steam prices only.</div>
+          <div class="form-two">
+            <div class="form-row"><label for="skinPattern">Pattern template</label><input type="text" inputmode="numeric" id="skinPattern" placeholder="e.g. 449"></div>
+            <div class="form-row"><label for="skinSimilar">Similar patterns</label><input type="text" id="skinSimilar" placeholder="e.g. 555, 352"></div>
+          </div>
+          <div class="e-hint" style="margin:0;">Tracks the cheapest one for sale on CSFloat in the same wear. Similar patterns are used when yours isn't for sale.</div>
+          <label class="e-check"><input type="checkbox" id="skinPatternUse"><span>Use the pattern price for profit and totals<small>It's an asking price, so it can jump around.</small></span></label>
         </div>
       </details>
     </div>
@@ -1672,6 +1684,8 @@ const STORE_KEYS = [
   'cs2vault_steam_history',
   'cs2vault_case_supply',
   'cs2vault_case_history',
+  // --- v3.23.0: last CSFloat price seen for each tracked pattern ---
+  'cs2vault_pattern_prices',
   'cs2vault_fx_cache',
   'cs2vault_display_currency',
   'cs2vault_tax_jurisdiction',
@@ -1744,6 +1758,7 @@ async function initStore() {
 <script src="su-merge-plan.js"></script>
 <script src="sell-listings.js"></script>
 <script src="buy-orders.js"></script>
+<script src="pattern-prices.js"></script>
 <script src="skin-variants.js"></script>
 <script src="item-list.js"></script>
 <script src="app.js"></script>
