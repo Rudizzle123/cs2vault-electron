@@ -559,7 +559,7 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
 .neo #holdingsTable .action-btns .btn.icon,.neo .hist-table .btn.icon{width:32px;padding:0;justify-content:center;}
 .neo .hist-table .btn.icon{background:none;border-color:transparent;color:var(--text2);}
 .neo .hist-table .btn.icon:hover{background:rgba(239,68,68,.14);color:#f87171;}
-/* Tab headings, Watchlist, alerts */
+/* Tab headings, alerts */
 .neo .tab-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
 .neo .tab-head>div:first-child{flex:1;min-width:240px;}
 .neo .tab-title{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:24px;line-height:1.2;}
@@ -799,8 +799,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
   <button class="nav-tab" onclick="switchTab('history',this)" data-tab="history" title="Press 3">Trade History</button>
   <button class="nav-tab" onclick="switchTab('analytics',this)" data-tab="analytics" title="Press 4">Analytics</button>
   <button class="nav-tab" onclick="switchTab('skins',this)" data-tab="skins" title="Press 5">Play Skins</button>
-  <button class="nav-tab" onclick="switchTab('watchlist',this)" data-tab="watchlist" title="Press 6">Watchlist</button>
-  <button class="nav-tab" onclick="switchTab('settings',this)" data-tab="settings" title="Press 7">Settings</button>
+  <button class="nav-tab" onclick="switchTab('settings',this)" data-tab="settings" title="Press 6">Settings</button>
 </nav>
   <div class="header-right">
     <button class="price-source-badge" onclick="goTab('settings')" title="Change your CSFloat key in Settings">
@@ -905,6 +904,20 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
       </tr></thead><tbody id="listingsBody"></tbody></table>
       <div class="empty-state" id="listingsEmpty" style="display:none"><h3>Nothing listed</h3><p>In Holdings, click List on an item to track it here</p><button class="btn btn-secondary" onclick="goTab('holdings')">Go to Holdings</button></div>
     </div>
+    <div class="tab-head sec">
+      <div><div class="tab-title">Price alerts</div><div class="hint">You get a notification when an item reaches your price. Items you hold are checked on every refresh, others when you click Check now.</div></div>
+      <span class="hint" id="alertsCheckedAt"></span>
+      <button class="btn btn-secondary" id="alertsClearBtn" onclick="clearTriggeredAlerts()">Clear reached</button>
+      <button class="btn btn-secondary" onclick="refreshAlertPrices()" id="alertRefreshBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Check now</button>
+      <button class="btn btn-primary" onclick="openAddAlertModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New alert</button>
+    </div>
+    <div id="alertsTriggeredBanner" style="display:none;" class="reached-note"><b>Price reached</b><span id="alertsBannerText"></span></div>
+    <div class="table-wrap">
+      <table id="alertsTable"><thead><tr>
+        <th>Item</th><th>Alert when</th><th class="r">Price now</th><th class="r">Difference</th><th>Last checked</th><th></th>
+      </tr></thead><tbody id="alertsList"></tbody></table>
+      <div id="alertsEmpty" class="empty-state" style="display:none;"><h3>No price alerts</h3><p>Create one to be told when an item reaches your price</p></div>
+    </div>
   </div>
 
   <div class="tab-panel neo" id="tab-history">
@@ -935,37 +948,9 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
     </div>
   </div>
 
-  <div class="tab-panel neo" id="tab-watchlist">
-    <div class="tab-head">
-      <div><div class="tab-title">Watchlist</div><div class="hint">Items you don't own yet. Use the refresh button on an item to update its price.</div></div>
-      <button class="btn btn-primary" onclick="openAddWatchModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add to watchlist</button>
-    </div>
-    <div class="table-wrap">
-      <table id="watchTable"><thead><tr>
-        <th>Item</th><th class="r">Lowest price</th><th class="r">Your target</th><th></th><th>Price checked</th><th></th>
-      </tr></thead><tbody id="watchlistList"></tbody></table>
-      <div id="watchlistEmpty" class="empty-state" style="display:none;"><h3>Nothing on your watchlist</h3><p>Add an item to keep an eye on its price</p></div>
-    </div>
-
-    <div class="tab-head" style="margin-top:36px;">
-      <div><div class="tab-title">Price alerts</div><div class="hint">You get a notification when an item reaches your price. Items you hold are checked on every refresh, others when you click Check now.</div></div>
-      <span class="hint" id="alertsCheckedAt"></span>
-      <button class="btn btn-secondary" id="alertsClearBtn" onclick="clearTriggeredAlerts()">Clear reached</button>
-      <button class="btn btn-secondary" onclick="refreshAlertPrices()" id="alertRefreshBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>Check now</button>
-      <button class="btn btn-primary" onclick="openAddAlertModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New alert</button>
-    </div>
-    <div id="alertsTriggeredBanner" style="display:none;" class="reached-note"><b>Price reached</b><span id="alertsBannerText"></span></div>
-    <div class="table-wrap">
-      <table id="alertsTable"><thead><tr>
-        <th>Item</th><th>Alert when</th><th class="r">Price now</th><th class="r">Difference</th><th>Last checked</th><th></th>
-      </tr></thead><tbody id="alertsList"></tbody></table>
-      <div id="alertsEmpty" class="empty-state" style="display:none;"><h3>No price alerts</h3><p>Create one to be told when an item reaches your price</p></div>
-    </div>
-  </div>
-
   <div class="tab-panel neo" id="tab-analytics">
     <div class="jump" id="jumpBar" role="navigation" aria-label="Sections">
-      <button onclick="jumpTo(this)" data-to="secValue">Value</button><button onclick="jumpTo(this)" data-to="secMoves">Price moves</button><button onclick="jumpTo(this)" data-to="secHold">What you hold</button><button onclick="jumpTo(this)" data-to="secCases" id="caseJump">Cases</button><button onclick="jumpTo(this)" data-to="secMonths">Sales by month</button><button onclick="jumpTo(this)" data-to="secLong">Long-term history</button><button onclick="jumpTo(this)" data-to="secHealth">Health</button>
+      <button onclick="jumpTo(this)" data-to="secValue">Value</button><button onclick="jumpTo(this)" data-to="secMoves">Price moves</button><button onclick="jumpTo(this)" data-to="secHold">What you hold</button><button onclick="jumpTo(this)" data-to="secCases" id="caseJump">Cases</button><button onclick="jumpTo(this)" data-to="secSpeed">How fast it sells</button><button onclick="jumpTo(this)" data-to="secMonths">Sales by month</button><button onclick="jumpTo(this)" data-to="secLong">Long-term history</button><button onclick="jumpTo(this)" data-to="secHealth">Health</button>
     </div>
     <!-- Portfolio value over time -->
     <div class="tab-head" id="secValue"><div><div class="tab-title">Portfolio value</div><div class="hint">Saved each day you open the app</div></div>
@@ -1009,6 +994,12 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
       <button class="btn btn-secondary" onclick="updateCaseData()" id="caseDataBtn">Update from Steam</button>
     </div>
     <div class="table-wrap" id="caseTableWrap" style="overflow-x:auto;"><table><thead><tr><th>Case</th><th class="r">You hold</th><th class="r">Price</th><th class="r">Price, 7 days</th><th class="r">Price, 30 days</th><th class="r">Above 90-day low</th><th class="r">Steam listings</th><th class="r">Listings change</th><th class="r">Stopped dropping</th></tr></thead><tbody id="caseTableBody"></tbody></table></div>
+
+    <!-- How fast it sells -->
+    <div class="tab-head sec" id="secSpeed"><div><div class="tab-title">How fast it sells</div><div class="hint">Slowest first. Estimated from recent CSFloat sales, so it gets steadier over a few days. <span id="speedNote"></span></div></div>
+      <div class="hchip-group"><span class="chip-label" title="Selling more than this at once is likely to push the price down">Your share of sales</span><button class="hchip speed-share" onclick="setSpeedShare(.05,this)">5%</button><button class="hchip speed-share active" onclick="setSpeedShare(.1,this)">10%</button><button class="hchip speed-share" onclick="setSpeedShare(.25,this)">25%</button><button class="hchip speed-share" onclick="setSpeedShare(.5,this)">50%</button></div>
+    </div>
+    <div class="table-wrap" style="overflow-x:auto;"><table><thead><tr><th>Item</th><th class="r">You hold</th><th class="r">CSFloat sales a day</th><th class="r">Recent sold price</th><th class="r">Time to sell yours</th></tr></thead><tbody id="speedBody"></tbody></table></div>
 
     <!-- Monthly -->
     <div class="tab-head sec" id="secMonths"><div><div class="tab-title">Profit from sales by month</div></div>
@@ -1144,7 +1135,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
 <div class="modal-overlay" id="keysModal">
   <div class="modal entry" role="dialog" aria-modal="true" aria-labelledby="keysTitle" style="width:420px;">
     <div class="modal-header"><div class="modal-title" id="keysTitle">Keyboard <span>Shortcuts</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('keysModal')">✕</button></div>
-    <div class="modal-body"><dl class="keys"><dt><kbd>1 to 8</kbd></dt><dd>Switch tab</dd><dt><kbd>/</kbd></dt><dd>Search</dd><dt><kbd>N</kbd></dt><dd>Add an item</dd><dt><kbd>R</kbd></dt><dd>Refresh prices</dd><dt><kbd>Esc</kbd></dt><dd>Close a window or clear the search</dd><dt><kbd>Ctrl + Enter</kbd></dt><dd>Save the open window</dd><dt><kbd>?</kbd></dt><dd>Show this list</dd></dl></div>
+    <div class="modal-body"><dl class="keys"><dt><kbd>1 to 6</kbd></dt><dd>Switch tab</dd><dt><kbd>/</kbd></dt><dd>Search</dd><dt><kbd>N</kbd></dt><dd>Add an item</dd><dt><kbd>R</kbd></dt><dd>Refresh prices</dd><dt><kbd>Esc</kbd></dt><dd>Close a window or clear the search</dd><dt><kbd>Ctrl + Enter</kbd></dt><dd>Save the open window</dd><dt><kbd>?</kbd></dt><dd>Show this list</dd></dl></div>
   </div>
 </div>
 <!-- First-Run Onboarding Wizard (Phase 4a) -->
@@ -1363,7 +1354,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
   </div>
 </div>
 
-<!-- Watchlist Modal -->
+<!-- Bulk Edit Modal -->
 <div class="modal-overlay" id="bulkEditModal">
   <div class="modal entry" style="width:460px;">
     <div class="modal-header"><div class="modal-title">Bulk <span>Edit</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('bulkEditModal')">✕</button></div>
@@ -1374,19 +1365,6 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
       <div class="form-row"><label for="bulkEditCategory">Category</label><select id="bulkEditCategory"><option value="">Leave as it is</option><option value="__clear__">Remove category</option><option value="character">Character Craft</option><option value="elemental">Elemental Craft</option><option value="austin">Austin Major</option><option value="graphic">Graphic Design</option><option value="gallery">Gallery Case</option></select></div>
     </div>
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('bulkEditModal')">Cancel</button><button class="btn btn-primary" onclick="saveBulkEdit()">Apply to selected</button></div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="watchModal">
-  <div class="modal entry">
-    <div class="modal-header"><div class="modal-title">Add to <span>Watchlist</span></div><button class="modal-close" aria-label="Close" onclick="closeModal('watchModal')">✕</button></div>
-    <div class="modal-body">
-      <div class="form-row"><label for="watchName">Item</label><input type="text" id="watchName" placeholder="Start typing to search items"></div>
-      <div class="form-row"><label for="watchTarget">Price you'd buy at (optional)</label><div class="e-money"><span class="e-sym">£</span><input type="number" id="watchTarget" step="0.01" min="0" placeholder="0.00"></div></div>
-      <div class="form-row"><label for="watchHash">Market name</label><input type="text" id="watchHash" placeholder="Fills in when you pick a match"></div>
-      <div class="form-row"><label for="watchNotes">Notes (optional)</label><input type="text" id="watchNotes"></div>
-    </div>
-    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('watchModal')">Cancel</button><button class="btn btn-primary" onclick="saveWatchItem()">Add to watchlist</button></div>
   </div>
 </div>
 
@@ -1689,6 +1667,8 @@ const STORE_KEYS = [
   'cs2vault_pattern_prices',
   // --- v3.24.0: CSFloat sales seen for skins with a tracked pattern ---
   'cs2vault_pattern_sales',
+  // --- v3.26.0: how fast each item sells on CSFloat ---
+  'cs2vault_sales_speed',
   'cs2vault_fx_cache',
   'cs2vault_display_currency',
   'cs2vault_tax_jurisdiction',
@@ -1762,6 +1742,7 @@ async function initStore() {
 <script src="sell-listings.js"></script>
 <script src="buy-orders.js"></script>
 <script src="pattern-prices.js"></script>
+<script src="sales-speed.js"></script>
 <script src="skin-variants.js"></script>
 <script src="item-list.js"></script>
 <script src="app.js"></script>

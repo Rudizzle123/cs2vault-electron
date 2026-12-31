@@ -1,0 +1,21 @@
+/* How fast things sell. Run: node test-sales-speed.js */
+const s = require('./src/sales-speed.js');
+let pass = 0, fail = 0;
+const check = (n, got, want) => { const ok = typeof want === 'number' ? Math.abs(got - want) < 1e-3 : JSON.stringify(got) === JSON.stringify(want); console.log((ok ? 'PASS  ' : 'FAIL  ') + n + (ok ? '' : '  (got ' + JSON.stringify(got) + ')')); ok ? pass++ : fail++; };
+const NOW = Date.UTC(2026, 11, 31, 20), H = 3600000, at = (h, price) => ({ at: NOW - h * H, price: price || 1 });
+check('40 sales over 10 days', s.measure(Array.from({ length: 41 }, (_, i) => at(i * 6)), NOW).perDay, 4);
+check('quiet since: 5 sales, all 10 days ago or more', s.measure([240, 241, 242, 243, 244].map(h => at(h)), NOW).perDay, 4 / (244 / 24));
+check('one hour is the least it works from', s.measure([at(0), at(0), at(0)], NOW).perDay, 48);
+check('one sale 5 days ago', s.measure([at(120)], NOW).perDay, .2);
+check('none', s.measure([], NOW), { n: 0, perDay: 0, price: null }); check('no answer', s.measure(null, NOW).n, 0);
+check('middle price', s.measure([at(1, 2), at(2, 3), at(3, 90)], NOW).price, 3);
+check('future or free sales ignored', s.measure([at(-5), { at: NOW, price: 0 }], NOW).n, 0);
+let v = s.add(null, { n: 40, perDay: 100, price: 1 }, NOW - 86400000); v = s.add(v, { n: 40, perDay: 200, price: 2 }, NOW);
+check('average of the looks', s.perDay(v), 150); check('latest price', v.price, 2);
+check('two weeks kept', s.add({ seen: [[NOW - 15 * 86400000, 999]] }, { n: 1, perDay: 1 }, NOW).seen.length, 1);
+check('not checked', s.perDay(undefined), null);
+check('900 at 10% of 1,000 a day', s.daysToSell(900, 1000, .1), 9); check('nothing selling', s.daysToSell(5, 0, .1), null);
+check('text', [null, .2, 1, 9.4, 90, 1000].map(s.daysText), ['Not selling', 'Under a day', 'About 1 day', 'About 9 days', 'About 3 months', 'Over 2 years']);
+check('rates', [1234.6, 25.4, 2.61, .2, 0].map(s.rateText), ['1,235', '25', '2.6', '1 every 5 days', 'None']);
+console.log('\n--- ' + pass + ' passed, ' + fail + ' failed ---');
+process.exit(fail ? 1 : 0);

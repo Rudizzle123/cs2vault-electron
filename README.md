@@ -22,13 +22,14 @@ Professional CS2 investment portfolio tracker built with Electron. Track holding
 - `cs2vault_history` — completed trade history
 - `cs2vault_snapshots` — monthly portfolio snapshots
 - `cs2vault_skins` — play skins (separate from investment holdings)
-- `cs2vault_watchlist` — items being watched
+- `cs2vault_watchlist` — no longer used (watchlist removed in v3.26.0), kept so old backups still restore
 - `cs2vault_alerts` — price alert configurations
 - `cs2vault_apikey` — CSFloat API key
 - `cs2vault_pricempire_key` — Pricempire API key
 - `cs2vault_price_log` — per-item price history from refreshes
 - `cs2vault_steam_history` — Steam Market historical price data (parsed from listing pages)
 - `cs2vault_case_supply` — Steam listing counts for cases over time, keyed by market hash
+- `cs2vault_sales_speed` — how fast each item sells on CSFloat, last 14 days of checks
 - `cs2vault_pattern_sales` — CSFloat sales seen for skins with a tracked pattern, keyed by market name
 - `cs2vault_pattern_prices` — last CSFloat price seen for each tracked pattern template, keyed by item
 - `cs2vault_case_history` — daily Steam prices for cases held, last 100 days (re-fetchable, not in backups)
@@ -196,9 +197,11 @@ Professional CS2 investment portfolio tracker built with Electron. Track holding
 - Data freshness checker
 - Performance outliers (>+20% and <-20%)
 
-### Watchlist Tab (incl. Price Alerts)
-- Watchlist — track items you don't own yet; prices fetch with the main refresh
-- Price Alerts section (merged from the old Alerts tab in v2.5.0) — target price + direction (above/below), native Windows notifications when triggered
+### Price alerts (on Orders)
+- Target price and direction (above or below), with a Windows notification when it's reached
+
+### How fast it sells (on Analytics)
+- CSFloat sales a day, recent sold price and time to sell what you hold, for holdings and play skins
 
 ### Cases table (on Analytics)
 - Per case held: price, 7 and 30-day price change, how far above its 90-day low, Steam listings, change in listings, and when it stopped dropping

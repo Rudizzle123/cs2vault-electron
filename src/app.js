@@ -886,7 +886,7 @@ const FEATURES = {
   playSkins:       { tier: 'free', label: 'Play Skins' },
   tradeHistory:    { tier: 'free', label: 'Trade History' },
   pricing:         { tier: 'free', label: 'Live pricing & refresh' },
-  watchlist:       { tier: 'free', label: 'Watchlist & alerts' },
+  alerts:          { tier: 'free', label: 'Price alerts' },
   analytics:       { tier: 'free', label: 'Analytics' },
   healthReport:    { tier: 'free', label: 'Portfolio health' },
   csvImport:       { tier: 'free', label: 'CSV import' },
@@ -1621,7 +1621,7 @@ async function setDisplayCurrency(code) {
   // Re-render everything money-bearing on the current tab set
   try { renderHoldings(); updateStats(); } catch(e){}
   try { renderSkins(); } catch(e){}
-  try { renderWatchlist(); } catch(e){}
+  try { renderAlerts(); } catch(e){}
   try { if (typeof renderAnalytics === 'function') renderAnalytics(); } catch(e){}
   toast('Display currency: ' + code + (code !== 'GBP' ? ' (tax figures stay GBP)' : ''), 'success');
 }
@@ -1946,22 +1946,125 @@ function _charmSales(item) {
   const c = CHARM_SALES.includes(item.name) ? CHARM_PATTERNS[item.name] : null;
   return c ? { base: c.base, min: c.min, max: c.max === 100000 ? 100001 : c.max } : null;
 }
-const _salesBusy = new Set();   // the four Die-cast AKs share one list, so only ask for it once
-async function updatePatternSales(item) {
-  const charm = _charmSales(item), hash = charm ? charm.base : item.pattern ? item.marketHash : '';
-  if (!hash || !getApiKey() || _salesBusy.has(hash)) return;
-  const was = loadPatternSales()[hash];
-  if (was && Date.now() - was.checkedAt < 3600000) return;
-  _salesBusy.add(hash);
-  try {
-    const res = await window.cs2vault.fetch('https://csfloat.com/api/v1/history/' + encodeURIComponent(hash) + '/sales', { 'Authorization': getApiKey() });
-    if (res.status !== 200) { console.warn('[Pattern] Sales HTTP ' + res.status + ' for ' + hash); return; }
-    const body = JSON.parse(res.body), rate = await getGBPRate();
+
+// ---- CSFloat sales (v3.26.0) ----
+// One request per market name gives its last 40 sales. It feeds the sold prices above and how
+// fast each thing sells: { key: { checkedAt, n, price (GBP), seen: [[ms, perDay], ...] } }.
+// key is the market name, or the charm's own name where only part of its patterns count.
+const SALES_SPEED_KEY = 'cs2vault_sales_speed';
+function loadSalesSpeed() { try { return JSON.parse(window._store[SALES_SPEED_KEY]) || {}; } catch { return {}; } }
+function _salesHash(item) {
+  if (item.type === 'agent') return '';   // CSFloat doesn't sell them
+  const c = CHARM_PATTERNS[item.name];
+  return c ? c.base : item.marketHash || '';
+}
+const _tracksPattern = item => !!(item.pattern || _charmSales(item));
+
+async function checkSales(hash) {
+  const res = await window.cs2vault.fetch('https://csfloat.com/api/v1/history/' + encodeURIComponent(hash) + '/sales', { 'Authorization': getApiKey() });
+  if (res.status !== 200) { console.warn('[Sales] HTTP ' + res.status + ' for ' + hash); return res.status; }
+  const body = JSON.parse(res.body), rate = await getGBPRate(), now = Date.now();
+  const sales = (Array.isArray(body) ? body : body.data) || [];
+
+  const mine = [...holdings, ...skins].filter(x => _salesHash(x) === hash);
+  if (mine.some(_tracksPattern)) {
     const ranges = CHARM_SALES.map(n => _charmSales({ name: n })).filter(c => c.base === hash);
-    const opts = charm ? { field: 'keychain_pattern', days: CHARM_SALES_DAYS, keep: n => ranges.some(c => n >= c.min && n < c.max) } : {};
-    const next = patternPrices.addSales(loadPatternSales()[hash], Array.isArray(body) ? body : body.data, rate, hash, Date.now(), opts);
-    window._storeSet(PATTERN_SALES_KEY, JSON.stringify({ ...loadPatternSales(), [hash]: next }));
-  } finally { _salesBusy.delete(hash); }
+    const opts = ranges.length ? { field: 'keychain_pattern', days: CHARM_SALES_DAYS, keep: n => ranges.some(c => n >= c.min && n < c.max) } : {};
+    window._storeSet(PATTERN_SALES_KEY, JSON.stringify({ ...loadPatternSales(), [hash]: patternPrices.addSales(loadPatternSales()[hash], sales, rate, hash, now, opts) }));
+  }
+
+  const speed = loadSalesSpeed();
+  const look = (key, list) => { speed[key] = salesSpeed.add(speed[key], salesSpeed.measure(list.map(l => ({ at: Date.parse(l.sold_at || l.created_at), price: l.price / 100 * rate })), now), now); };
+  const charms = [...new Set(mine.map(x => x.name).filter(n => CHARM_PATTERNS[n]))];
+  charms.forEach(n => { const c = CHARM_PATTERNS[n]; look(n, sales.filter(l => l.item && l.item.keychain_pattern >= c.min && (l.item.keychain_pattern < c.max || c.max === 100000))); });
+  if (!charms.length) look(hash, sales);
+  window._storeSet(SALES_SPEED_KEY, JSON.stringify(speed));
+  return 200;
+}
+
+// Works through what is due, one at a time and spaced out. Runs after price refreshes.
+// Tracked patterns are due hourly because their sales are easily missed, the rest every 6 hours.
+let _salesRunning = false, _salesPausedUntil = 0, _salesNote = '';
+async function updateSales(items) {
+  if (_salesRunning || !getApiKey() || Date.now() < _salesPausedUntil) return;
+  const all = items || [...holdings, ...skins], speed = loadSalesSpeed(), due = new Map();
+  all.forEach(x => {
+    const hash = _salesHash(x);
+    if (!hash) return;
+    const at = (speed[CHARM_PATTERNS[x.name] ? x.name : hash] || {}).checkedAt || 0;
+    if (Date.now() - at > (_tracksPattern(x) ? 1 : 6) * 3600000) due.set(hash, Math.min(due.has(hash) ? due.get(hash) : Infinity, at));
+  });
+  if (!due.size) return;
+  _salesRunning = true;
+  let done = 0;
+  try {
+    for (const [hash] of [...due].sort((a, b) => a[1] - b[1])) {   // longest since checked goes first
+      done++;
+      if (due.size > 1) { _salesNote = 'Checking CSFloat sales, ' + done + ' of ' + due.size; document.getElementById('speedNote').textContent = _salesNote; }
+      let status = 0;
+      try { status = await checkSales(hash); } catch (e) { console.warn('[Sales] Failed for ' + hash + ':', e.message); }
+      if (status === 429) { _salesPausedUntil = Date.now() + 3600000; console.warn('[Sales] CSFloat asked to slow down, pausing for an hour'); break; }
+      if (done < due.size) await sleep(1500);
+    }
+    // Forget things no longer held
+    const keep = new Set([...holdings, ...skins].map(x => CHARM_PATTERNS[x.name] ? x.name : _salesHash(x))), now = loadSalesSpeed();
+    const left = Object.fromEntries(Object.entries(now).filter(([k]) => keep.has(k)));
+    if (Object.keys(left).length !== Object.keys(now).length) window._storeSet(SALES_SPEED_KEY, JSON.stringify(left));
+  } finally {
+    _salesRunning = false;
+    _salesNote = '';
+    renderSpeedTable(); renderHoldings(); renderSkins();
+  }
+}
+
+// ---- How fast it sells (Analytics) ----
+let _speedShare = 0.1;
+function setSpeedShare(v, btn) {
+  _speedShare = v;
+  document.querySelectorAll('.speed-share').forEach(b => b.classList.toggle('active', b === btn));
+  renderSpeedTable();
+}
+// Steam sales a day over the last 7 full days. Cases only: it comes with their price history.
+function _steamPerDay(hash) {
+  const today = new Date().toISOString().slice(0, 10);
+  const d = ((loadCaseHistory()[hash] || {}).days || []).filter(x => x[2] > 0 && x[0] < today).slice(-7);
+  return d.length ? d.reduce((a, x) => a + x[2], 0) / d.length : null;
+}
+function speedRow(x, playSkin, speed) {
+  const charm = CHARM_PATTERNS[x.name], hash = _salesHash(x), saved = speed[charm ? x.name : hash];
+  const row = { x, playSkin, checked: !!saved, rate: salesSpeed.perDay(saved), price: saved ? saved.price : null, note: '' };
+  if (x.pattern) {   // the whole skin's sales say nothing about one pattern
+    const seen = loadPatternSales()[hash], a = patternPrices.average(x.pattern, seen);
+    const days = seen ? Math.max(1, (Date.now() - Date.parse(seen.since)) / 86400000) : 0;
+    row.checked = !!seen; row.rate = seen ? (a ? a.count / days : 0) : null; row.price = a ? a.price : null;
+    row.note = 'Pattern ' + x.pattern.seed + (a && !a.own ? ', similar ones' : '');
+  }
+  row.steam = x.type === 'case' ? _steamPerDay(x.marketHash) : null;
+  row.days = salesSpeed.daysToSell(x.qty, row.rate, _speedShare);
+  row.steamDays = row.steam ? salesSpeed.daysToSell(x.qty, row.steam, _speedShare) : null;
+  return row;
+}
+function renderSpeedTable() {
+  const body = document.getElementById('speedBody');
+  if (!body) return;
+  const speed = loadSalesSpeed();
+  const rows = [...holdings.map(x => speedRow(x, false, speed)), ...skins.map(x => speedRow(x, true, speed))].filter(r => _salesHash(r.x));
+  // Slowest first. Not selling at all is slower than anything; not checked goes last.
+  const order = r => !r.checked ? -1 : r.days == null ? Infinity : r.days;
+  rows.sort((a, b) => order(b) === order(a) ? 0 : order(b) - order(a));
+  const waiting = rows.filter(r => !r.checked).length;
+  document.getElementById('speedNote').textContent = _salesNote ? _salesNote : !rows.length ? '' : !getApiKey() ? 'Add your CSFloat key in Settings to see this' : waiting ? waiting + ' still to check. They fill in after a price refresh.' : '';
+  body.innerHTML = rows.map(r => {
+    const later = '<span class="soft">Not checked yet</span>';
+    return '<tr>' +
+      '<td><div class="item-name">' + escHtml(r.x.name) + (r.playSkin || r.note ? '<small>' + [r.playSkin ? 'Play skin' : '', r.note].filter(Boolean).join(', ') + '</small>' : '') + '</div></td>' +
+      '<td class="mono r">' + r.x.qty.toLocaleString() + '</td>' +
+      '<td class="r case-n">' + (r.checked ? salesSpeed.rateText(r.rate) : later) + (r.steam ? '<small>Steam ' + salesSpeed.rateText(r.steam) + '</small>' : '') + '</td>' +
+      '<td class="mono r">' + (r.price ? fmtMoneyLoc(r.price, 2) : '\u2014') + '</td>' +
+      '<td class="r case-n">' + (!r.checked ? '\u2014' : r.rate > 0 ? salesSpeed.daysText(r.days) : r.x.pattern ? 'No sales seen yet' : 'No sales found') + (r.steamDays != null ? '<small>Steam ' + salesSpeed.daysText(r.steamDays).toLowerCase() + '</small>' : '') + '</td>' +
+    '</tr>';
+  }).join('') || '<tr><td colspan="5" class="soft">Nothing held yet</td></tr>';
+  if (rows.length) foldRows('speedBody', 'items');
 }
 
 // The pattern price, if the item is set to use it and one has been seen.
@@ -2028,7 +2131,6 @@ const _patternText = p => p ? [p.seed, ...(p.similar || [])].join(', ') + (p.use
 async function fetchCSFloatLane(item) {
   if (item.type === 'agent') return null;
   try { await updatePatternPrice(item); } catch (e) { console.warn('[Pattern] Failed for ' + item.name + ':', e.message); }
-  try { await updatePatternSales(item); } catch (e) { console.warn('[Pattern] Sales failed for ' + item.name + ':', e.message); }
   try {
     return await fetchCSFloatPrices(item.marketHash, item.name);
   } catch(e) { console.warn('[MultiPrice] CSFloat failed:', e.message); return null; }
@@ -2237,7 +2339,7 @@ function initAutoRefreshTimer() {
   if (_autoRefreshTimer) { clearInterval(_autoRefreshTimer); _autoRefreshTimer = null; }
   const hrs = getAutoRefreshHours();
   if (!hrs || hrs <= 0) return;
-  _autoRefreshTimer = setInterval(() => { runAutoRefresh().then(() => updateCaseData(true)).catch(e => console.warn('[AutoRefresh]', e)); }, hrs * 60 * 60 * 1000);
+  _autoRefreshTimer = setInterval(() => { runAutoRefresh().then(() => { updateSales(); return updateCaseData(true); }).catch(e => console.warn('[AutoRefresh]', e)); }, hrs * 60 * 60 * 1000);
 }
 
 async function runAutoRefresh() {
@@ -2294,7 +2396,7 @@ function initAutoRefresh() {
   initAutoRefreshTimer();
   // One pass shortly after launch so prices are already warm when you start looking
   if (getAutoRefreshHours() > 0) {
-    setTimeout(() => { runAutoRefresh().then(() => updateCaseData(true)).catch(e => console.warn('[AutoRefresh]', e)); }, 15000);
+    setTimeout(() => { runAutoRefresh().then(() => { updateSales(); return updateCaseData(true); }).catch(e => console.warn('[AutoRefresh]', e)); }, 15000);
   }
 }
 
@@ -2357,6 +2459,7 @@ async function refreshAllPrices() {
     toast('All prices already fresh (<30m)', 'info');
   }
   checkAlertsAgainstHoldings();
+  updateSales();   // carries on in the background
   if (failed > 0) toast(`${failed} item(s) failed — check API key`, 'info');
 }
 
@@ -2371,6 +2474,7 @@ async function refreshSingleItem(id) {
   saveData(holdings);
   renderHoldings();
   updateStats();
+  updateSales([item]);
 }
 
 function updateRowPriceLoading(id) {
@@ -4623,6 +4727,7 @@ function renderAnalytics() {
   foldRows('analyticsMontly', 'months');
   renderTrending();
   renderCaseTable();
+  renderSpeedTable();
   renderAllocationChart();
 }
 
@@ -6733,6 +6838,7 @@ async function refreshSkinPrices() {
   const skipNote = skippedFresh > 0 ? `, ${skippedFresh} skipped (<30m fresh)` : '';
   status.textContent = `Just refreshed: ${res.updated} updated, ${res.failed + res.noHash} failed${skipNote}`;
   if (res.updated > 0) toast(`Skins updated: ${res.updated}`, 'success');
+  updateSales();
 }
 
 async function refreshSingleSkin(id) {
@@ -6764,6 +6870,7 @@ async function refreshSingleSkin(id) {
     skins = _live;
   }
   renderSkins();
+  updateSales([skin]);
 }
 
 function openAddSkinModal() {
@@ -6964,71 +7071,6 @@ function renderHeatmap() {
 
 function captureHeatmapSnapshot() {
   holdings.forEach(h => { const p = getBestPrice(h); if (p != null) lastPriceSnapshot[h.id] = p; });
-}
-
-// ========================
-// WATCHLIST
-// ========================
-const WATCH_KEY = 'cs2vault_watchlist';
-function loadWatchlist() { try { return JSON.parse(window._store[WATCH_KEY]) || []; } catch { return []; } }
-function saveWatchlist(d) { window._storeSet(WATCH_KEY, JSON.stringify(d)); }
-
-function openAddWatchModal() {
-  ['watchName','watchHash','watchNotes'].forEach(id => document.getElementById(id).value = '');
-  document.getElementById('watchTarget').value = '';
-  openModal('watchModal');
-  document.getElementById('watchName').focus();
-}
-
-function saveWatchItem() {
-  const name = document.getElementById('watchName').value.trim();
-  const hash = document.getElementById('watchHash').value.trim();
-  if (!name) { toast('Enter an item name', 'error'); return; }
-  const list = loadWatchlist();
-  list.push({ id: 'w' + Date.now(), name, marketHash: hash, targetPrice: parseFloat(document.getElementById('watchTarget').value) || null, notes: document.getElementById('watchNotes').value.trim(), prices: null });
-  saveWatchlist(list);
-  closeModal('watchModal');
-  renderWatchlist();
-  toast('Added to watchlist', 'success');
-}
-
-function deleteWatchItem(id) {
-  saveWatchlist(loadWatchlist().filter(w => w.id !== id));
-  renderWatchlist();
-}
-
-function renderWatchlist() {
-  const list = loadWatchlist();
-  document.getElementById('watchTable').style.display = list.length ? '' : 'none';
-  document.getElementById('watchlistEmpty').style.display = list.length ? 'none' : 'block';
-  document.getElementById('watchlistList').innerHTML = list.map(item => {
-    const p = item.prices || {};
-    const price = p.lowest || p.lastSold || p.avg7d || null;
-    const reached = item.targetPrice && price != null && price <= item.targetPrice;
-    const sub = !item.marketHash ? '<small class="warn">No market name, so no prices</small>' : item.notes ? '<small>' + escHtml(item.notes) + '</small>' : '';
-    return `<tr>
-      <td><div class="item-name">${escHtml(item.name)}${sub}</div></td>
-      <td class="mono r">${price ? fmtMoneyLoc(price, 2) : '<span class="price-loading">No price yet</span>'}</td>
-      <td class="mono r">${item.targetPrice ? fmtMoneyLoc(item.targetPrice, 2) : '—'}</td>
-      <td>${reached ? '<span class="reached">At your price</span>' : ''}</td>
-      <td class="soft">${p.fetchedAt ? timeAgo(p.fetchedAt) : 'Never'}</td>
-      <td><div class="action-btns">
-        <button class="btn btn-secondary icon" onclick="refreshWatchSingle('${item.id}')" title="Refresh this price" aria-label="Refresh this price"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg></button>
-        <button class="btn icon bin" onclick="deleteWatchItem('${item.id}')" title="Remove" aria-label="Remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
-      </div></td>
-    </tr>`;
-  }).join('');
-}
-
-async function refreshWatchSingle(id) {
-  const list = loadWatchlist();
-  const item = list.find(w => w.id === id);
-  if (!item || !item.marketHash) { toast('No market hash set', 'error'); return; }
-  const prices = await fetchCSFloatPrices(item.marketHash, item.name);
-  if (prices) { item.prices = { ...prices, fetchedAt: Date.now() }; toast('Updated: ' + item.name, 'success'); }
-  else toast('Failed: ' + item.name, 'error');
-  saveWatchlist(list);
-  renderWatchlist();
 }
 
 // ========================
@@ -7409,16 +7451,16 @@ function initSteamAutocomplete() {
   attachSteamAutocomplete('itemName',       { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
   attachSteamAutocomplete('itemMarketHash', { nameInputId: 'itemName', hashInputId: 'itemMarketHash', typeSelectId: 'itemType', mode: 'holding', onSelect: onPicked('item') });
   attachSteamAutocomplete('orderName', { nameInputId: 'orderName', hashInputId: 'orderMarketHash', typeSelectId: 'orderType', mode: 'holding', onSelect: onPicked('order') });
-  // Watchlist and price alerts
-  attachSteamAutocomplete('watchName', { nameInputId: 'watchName', hashInputId: 'watchHash' });
+  // Price alerts
   attachSteamAutocomplete('alertName', { nameInputId: 'alertName', hashInputId: 'alertHash' });
   // Play skin modal
   attachSteamAutocomplete('skinName',       { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin', onSelect: onPicked('skin') });
   attachSteamAutocomplete('skinMarketHash', { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin', onSelect: onPicked('skin') });
 }
 
-// Daily Steam prices for the cases held: { marketHash: { at, days: [['2026-12-31', 0.37], ...] } }.
-// In whatever currency Steam used, because only percentages are taken from them.
+// Daily Steam prices for the cases held: { marketHash: { at, days: [['2026-12-31', 0.37, 41250], ...] } }.
+// Each day is [date, price, how many sold]. In whatever currency Steam used, because only
+// percentages are taken from the prices.
 // RULE: for this table only. The other charts and all values use the app's own prices.
 const CASE_HISTORY_KEY = 'cs2vault_case_history';
 const CASE_DATA_TTL_MS = 6 * 3600000;
@@ -7437,7 +7479,7 @@ function dailyCasePrices(prices, now) {
     d.sum += v * n; d.n += n;
     byDay.set(day, d);
   });
-  return [...byDay].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([day, d]) => [day, +(d.sum / d.n).toFixed(5)]);
+  return [...byDay].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([day, d]) => [day, +(d.sum / d.n).toFixed(5), d.n]);
 }
 
 // Past prices and listing counts from Steam. Runs by itself with auto-refresh (auto = true:
@@ -7619,7 +7661,7 @@ function checkAlertsAgainstHoldings() {
   saveAlerts(alerts);
   if (hits > 0) toast(`${hits} price alert${hits>1?'s':''} triggered!`, 'success');
   if (hits > 0) window.cs2vault.notify('CS2 Vault — Price Alert', `${hits} price target${hits>1?'s':''} hit! Open the app to review.`);
-  if (document.getElementById('tab-watchlist')?.classList.contains('active')) renderAlerts();
+  if (document.getElementById('tab-selling')?.classList.contains('active')) renderAlerts();
 }
 
 async function refreshAlertPrices() {
@@ -7646,7 +7688,7 @@ async function refreshAlertPrices() {
   if (status) status.textContent = `Last checked: ${new Date().toLocaleTimeString('en-GB')}`;
   renderAlerts();
   toast(hits > 0 ? `${hits} alert${hits>1?'s':''} triggered!` : 'Checked — no new triggers', hits>0?'success':'info');
-  if (hits > 0) window.cs2vault.notify('CS2 Vault — Price Alert', `${hits} price target${hits>1?'s':''} hit! Check your alerts tab.`);
+  if (hits > 0) window.cs2vault.notify('CS2 Vault — Price Alert', `${hits} price target${hits>1?'s':''} hit! Check the Orders tab.`);
 }
 
 function renderAlerts() {
@@ -7876,7 +7918,7 @@ async function clearAllData() {
   // deliberately NOT cleared here — wiping a paid licence on "clear data" would
   // lock a paying customer out of a purchase they made. Use Settings → Remove
   // licence to sign out of Pro on this machine.
-  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply','cs2vault_case_history','cs2vault_pattern_prices','cs2vault_pattern_sales'];
+  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply','cs2vault_case_history','cs2vault_pattern_prices','cs2vault_pattern_sales','cs2vault_sales_speed'];
   keys.forEach(k => {
     window._store[k] = null;
     window.cs2vault.store.delete(k);
@@ -7884,7 +7926,7 @@ async function clearAllData() {
   // Also drop the encrypted Steam GC session token (main-process-only key)
   try { if (window.cs2vault.gc) window.cs2vault.gc.clearToken(); } catch (e) {}
   holdings = []; tradeHistory = []; skins = [];   // anything left in memory would be saved again
-  renderSkins(); renderWatchlist(); renderAlerts(); syncCostBasisSettingsUI();
+  renderSkins(); renderAlerts(); syncCostBasisSettingsUI();
   renderHoldings(); updateStats(); renderHistory(); renderOrders(); renderListings(); renderAnalytics();
   toast('All data cleared', 'info');
   updateSettingsInfo();
@@ -8345,7 +8387,7 @@ function renderHealthReport() {
     </div>` : '';
 }
 
-const TABS = ['holdings', 'selling', 'history', 'analytics', 'skins', 'watchlist', 'settings'];
+const TABS = ['holdings', 'selling', 'history', 'analytics', 'skins', 'settings'];
 const _tabScroll = {};
 function goTab(tab) { switchTab(tab, document.querySelector('.nav-tab[data-tab="' + tab + '"]')); }
 function switchTab(tab, el) {
@@ -8368,11 +8410,10 @@ function switchTab(tab, el) {
     }
   };
   if (tab === 'holdings') safe('holdings', updateStats);
-  if (tab === 'selling') { safe('orders', renderOrders); safe('selling', renderListings); }
+  if (tab === 'selling') { safe('orders', renderOrders); safe('selling', renderListings); safe('alerts', renderAlerts); }
   if (tab === 'skins') safe('skins', renderSkins);
   if (tab === 'analytics') { safe('analytics', renderPortfolio); safe('health', renderHealthReport); }
   if (tab === 'settings') safe('settings', () => { if (typeof window.cs2vault !== 'undefined') updateSettingsInfo(); else populateSettingsFallback(); });
-  if (tab === 'watchlist') { safe('watchlist', renderWatchlist); safe('alerts', renderAlerts); }
   if (tab === 'history') { safe('stats', updateStats); safe('history', renderHistory); }
   window.scrollTo(0, from === tab ? 0 : _tabScroll[tab] || 0);   // clicking the open tab goes to the top
 }
@@ -9571,9 +9612,9 @@ document.addEventListener('keydown', e => {
   if (ctrl && e.key.toLowerCase() === 'f') { e.preventDefault(); focusSearch(); return; }
   if (e.key === 'Escape' && el.type === 'search') { if (el.value) { el.value = ''; el.dispatchEvent(new Event('input')); } else el.blur(); e.preventDefault(); return; }
   if (ctrl || e.altKey || el.closest('input,select,textarea')) return;
-  const add = { skins: openAddSkinModal, watchlist: openAddWatchModal, selling: () => openOrderModal() }[document.body.dataset.tab] || openAddModal;
+  const add = { skins: openAddSkinModal, selling: () => openOrderModal() }[document.body.dataset.tab] || openAddModal;
   const key = e.key.toLowerCase();
-  if (key >= '1' && key <= '7' && key.length === 1) goTab(TABS[key - 1]);
+  if (key >= '1' && key <= '6' && key.length === 1) goTab(TABS[key - 1]);
   else if (key === '/') focusSearch();
   else if (key === 'n') add();
   else if (key === 'r' && !e.repeat) refreshAllPrices();

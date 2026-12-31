@@ -95,6 +95,6 @@ console.log('\n=== Helpers ===');
 check('splitAcq keeps every unit', JSON.stringify(splitAcq([{ qty: 3, unitCost: 1 }, { qty: 2, unitCost: 2 }], [4, 1]).map(x => x.map(y => y.qty))), '[[3,1],[1]]');
 check('UK date from Excel', isoDate('05/03/2026'), '2026-03-05'); check('normal date', isoDate('2026-03-05'), '2026-03-05'); check('nonsense date', isoDate('31/02/2026'), '');
 const T = Date.UTC(2026, 11, 31) / 1000;
-check('hourly case prices become one a day, by sales', JSON.stringify(dailyCasePrices([{ time: T, price_median: 1, purchases: 1 }, { time: T + 3600, price_median: 2, purchases: 3 }, { time: T - 86400, price_median: 5, purchases: 2 }, { time: 1, price_median: 9, purchases: 9 }], T * 1000)), '[["2026-12-30",5],["2026-12-31",1.75]]');
+check('hourly case prices become one a day, by sales', JSON.stringify(dailyCasePrices([{ time: T, price_median: 1, purchases: 1 }, { time: T + 3600, price_median: 2, purchases: 3 }, { time: T - 86400, price_median: 5, purchases: 2 }, { time: 1, price_median: 9, purchases: 9 }], T * 1000)), '[["2026-12-30",5,2],["2026-12-31",1.75,4]]');
 console.log('\n--- ' + pass + ' passed, ' + fail + ' failed ---');
 process.exit(fail ? 1 : 0);

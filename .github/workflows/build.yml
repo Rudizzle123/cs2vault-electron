@@ -54,6 +54,9 @@ jobs:
       - name: Pattern price tests
         run: node test-patterns.js
 
+      - name: Sales speed tests
+        run: node test-sales-speed.js
+
       - name: Decide whether this version needs releasing
         id: version
         env:
