@@ -48,6 +48,9 @@ jobs:
       - name: Buy order tests
         run: node test-buy-orders.js
 
+      - name: Tax matching tests
+        run: node test-uk-matching.js
+
       - name: Decide whether this version needs releasing
         id: version
         env:

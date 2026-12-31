@@ -27,6 +27,27 @@ Last updated: 28 December 2026 (v3.21.0: tax year picker) | Current version: v3.
 
 ## What's Been Built (Complete)
 
+### v3.22.0 — 30-day rule fixed, Case Intel cut down to a table, code check
+**Changes saved data** (new fields only, nothing rewritten), so it needs a test build. No import, Steam login or updater changes.
+
+- **UK 30-day rule never worked:** sales were replayed before later purchases were added, so a rebuy was never seen. `_matchUK()` now matches same day, then the next 30 days, then average cost. Play skins count as rebuys if they have a date
+- **`acq` on every new sale:** the purchases it came from, at the price really paid. RULE: open purchases + every sale's `acq` = everything ever bought. Lots keep that price in `paid` once pooling writes the average over `unitCost`
+- **Sales from before this version** have no `acq` and keep their saved cost unless a same-day or 30-day purchase is found. 18,414 random old sales with no rebuy: all unchanged
+- **Shown:** a line under the tax cards names each rebuy, and the UK report has a "Bought Back Within 30 Days" column. Trade History still shows the plain profit
+- **Other countries:** every sale looked like it was bought the day it was sold, so US, German and Australian long-holding rules never applied. New sales use the real date (the latest one if it spans several purchases). Average-cost countries also lost track of the average after a part sale
+- **Case Intel** tab, scores and grades removed. The table is on Analytics (`renderCaseTable()`)
+- **Case prices** come from `/market/actions?q=QueryPriceHistory`, listings from `/market/orderbook?q=Load` (`steamItemData()`). Every 6 hours with auto-refresh, stops on a 429. For that table only, at Rudi's request
+- **Not checked:** the app's own request to those addresses. Both answered from elsewhere
+- **Play skins** have a purchase date. Editing one bought in another currency no longer re-prices it at today's rate
+- **Also fixed:** double-clicking Confirm on a foreign-currency sale recorded it twice; alerts with no market name could follow the wrong item, and used the lowest price rather than the app's own; UK dates in CSV imports; monthly PDF export; 0% fees in the cash out calculator; quotes in item names
+- **Removed:** unused functions and `src/storage-bridge.js` (the live copy is in `index.html`)
+- **Known, not changed:**
+  - "Get Steam price history" and the Steam price fallback still read the pre-Nov 2026 page, so they return nothing
+  - Pricempire keys are saved but nothing uses them
+  - The cash out calculator's tax leaves out the profit on the items sold on Steam
+  - A net loss isn't carried into the next tax year
+- **Tests:** new `test-uk-matching.js` (36), in both workflows
+
 ### v3.21.0 — Tax year picker ✅
 No storage, import, Steam login, updater or price-fetching changes. This year's figures match v3.20.0 on 2,000 random portfolios.
 

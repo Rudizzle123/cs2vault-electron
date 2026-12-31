@@ -220,57 +220,6 @@ tr:hover .row-actions{opacity:1;}
 @media(max-width:1250px){.stats-grid{grid-template-columns:repeat(3,1fr);}}
 @media(max-width:900px){.stats-grid{grid-template-columns:repeat(2,1fr);}header,nav,main{padding-left:16px;padding-right:16px;}}
 
-/* ======================== CASE INTELLIGENCE ======================== */
-.ci-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px;}
-.ci-title{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:22px;letter-spacing:3px;text-transform:uppercase;color:var(--text);}
-.ci-title::before{content:'⬡ ';color:var(--accent);}
-.ci-subtitle{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text3);margin-top:4px;letter-spacing:1px;}
-.ci-last-update{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text3);padding:7px 12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;}
-.ci-legend{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 20px;margin-bottom:20px;display:flex;align-items:center;gap:24px;flex-wrap:wrap;}
-.ci-legend-title{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text3);letter-spacing:1.5px;text-transform:uppercase;margin-right:8px;}
-.ci-legend-items{display:flex;gap:20px;flex-wrap:wrap;}
-.ci-legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);font-family:'Share Tech Mono',monospace;}
-.ci-legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
-.ci-spinner{width:40px;height:40px;border:3px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto;}
-.ci-summary-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}
-.ci-stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px 20px;position:relative;overflow:hidden;}
-.ci-stat::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
-.ci-stat.accent::before{background:linear-gradient(90deg,var(--accent),transparent);}
-.ci-stat.green::before{background:linear-gradient(90deg,var(--green),transparent);}
-.ci-stat.blue::before{background:linear-gradient(90deg,var(--blue),transparent);}
-.ci-stat.purple::before{background:linear-gradient(90deg,var(--purple),transparent);}
-.ci-stat-label{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text3);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px;}
-.ci-stat-val{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:28px;line-height:1;}
-.ci-stat-sub{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text3);margin-top:5px;}
-.ci-cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;}
-.ci-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;transition:border-color .2s,transform .15s;cursor:default;}
-.ci-card:hover{border-color:var(--border2);transform:translateY(-2px);}
-.ci-card-header{padding:14px 16px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);}
-.ci-case-name{font-family:'Rajdhani',sans-serif;font-weight:600;font-size:14px;letter-spacing:.5px;}
-.ci-score-ring{position:relative;width:52px;height:52px;flex-shrink:0;}
-.ci-score-ring svg{position:absolute;top:0;left:0;transform:rotate(-90deg);}
-.ci-score-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:14px;}
-.ci-grade-badge{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:5px;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:13px;}
-.grade-s{background:rgba(251,191,36,.2);color:var(--gold);border:1px solid rgba(251,191,36,.4);}
-.grade-a{background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.3);}
-.grade-b{background:rgba(56,189,248,.15);color:var(--blue);border:1px solid rgba(56,189,248,.3);}
-.grade-c{background:rgba(167,139,250,.15);color:var(--purple);border:1px solid rgba(167,139,250,.3);}
-.grade-d{background:rgba(232,153,60,.15);color:var(--accent);border:1px solid rgba(232,153,60,.3);}
-.grade-f{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);}
-.ci-card-body{padding:12px 16px;}
-.ci-bars{display:flex;flex-direction:column;gap:7px;margin-bottom:12px;}
-.ci-bar-row{display:grid;grid-template-columns:120px 1fr 36px;align-items:center;gap:8px;}
-.ci-bar-label{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text3);letter-spacing:.5px;}
-.ci-bar-track{background:var(--surface2);border-radius:99px;height:5px;overflow:hidden;}
-.ci-bar-fill{height:100%;border-radius:99px;transition:width .6s ease;}
-.ci-bar-val{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text2);text-align:right;}
-.ci-card-metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding-top:10px;border-top:1px solid var(--border);}
-.ci-metric{text-align:center;}
-.ci-metric-label{font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--text3);letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px;}
-.ci-metric-val{font-family:'Share Tech Mono',monospace;font-size:11px;font-weight:600;}
-.ci-holdings-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;background:rgba(232,153,60,.1);color:var(--accent);border:1px solid rgba(232,153,60,.2);border-radius:4px;font-family:'Share Tech Mono',monospace;font-size:9px;margin-top:6px;}
-.ci-error-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);border-radius:4px;font-family:'Share Tech Mono',monospace;font-size:9px;}
-@media(max-width:900px){.ci-summary-grid{grid-template-columns:repeat(2,1fr);}}
 
 /* ===== BUFF RATIO ===== */
 .buff-ratio{font-family:'Share Tech Mono',monospace;font-size:10px;padding:2px 6px;border-radius:3px;margin-left:5px;cursor:help;display:inline-flex;align-items:center;gap:2px;vertical-align:middle;}
@@ -648,7 +597,8 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
 .neo .cgt-foot{margin-top:10px;font-size:13px;line-height:1.5;color:var(--text2);}
 .neo .cgt-foot summary{cursor:pointer;color:var(--accent);width:fit-content;margin-top:4px;}
 .neo .cgt-foot p{margin-top:6px;max-width:100ch;}
-/* Analytics, Case Intel, Settings */
+/* Analytics, Settings */
+.neo .case-n small{display:block;font-size:13px;color:var(--text2);}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px;}
 .card-title{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:19px;line-height:1.2;margin-bottom:12px;}
 .neo .sec{margin-top:40px;}
@@ -699,22 +649,6 @@ nav{padding-top:4px;gap:4px;overflow-x:auto;}
 .neo .health-signal-title{font-size:15px;}
 .neo .health-signal-desc{font-size:14px;color:var(--text2);}
 .neo .health-dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:0 0 10px;}
-.neo .ci-how{margin-bottom:16px;}
-.neo .ci-legend-items{gap:8px 22px;margin-bottom:8px;font-size:14px;}
-.neo .ci-stat{border-radius:10px;padding:16px 18px;}
-.neo .ci-stat::before{display:none;}
-.neo .ci-stat-label,.neo .ci-stat-sub{font-family:'Exo 2',sans-serif;font-size:13px;letter-spacing:0;text-transform:none;color:var(--text2);}
-.neo .ci-stat-label{font-weight:600;margin-bottom:6px;}
-.neo .ci-card:hover{transform:none;}
-.neo .ci-case-name{font-size:19px;font-weight:700;letter-spacing:0;}
-.neo .ci-bar-row{grid-template-columns:150px 1fr 34px;}
-.neo .ci-bar-label,.neo .ci-bar-val{font-family:'Exo 2',sans-serif;font-size:13px;letter-spacing:0;color:var(--text2);}
-.neo .ci-bar-track{height:7px;}
-.neo .ci-card-metrics{grid-template-columns:1fr 1fr;gap:10px 16px;}
-.neo .ci-metric{text-align:left;}
-.neo .ci-metric-label{font-family:'Exo 2',sans-serif;font-size:13px;letter-spacing:0;text-transform:none;color:var(--text2);margin-bottom:1px;}
-.neo .ci-metric-val{font-family:'Exo 2',sans-serif;font-size:15px;}
-.neo .ci-holdings-chip,.neo .ci-error-chip{font-family:'Exo 2',sans-serif;font-size:13px;}
 .neo .pool{display:inline-block;font-size:13px;padding:2px 9px;border-radius:5px;border:1px solid;white-space:nowrap;}
 .neo .set-grid{columns:2;column-gap:16px;max-width:1200px;}
 .neo .set{break-inside:avoid;margin-bottom:16px;}
@@ -865,8 +799,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
   <button class="nav-tab" onclick="switchTab('analytics',this)" data-tab="analytics" title="Press 4">Analytics</button>
   <button class="nav-tab" onclick="switchTab('skins',this)" data-tab="skins" title="Press 5">Play Skins</button>
   <button class="nav-tab" onclick="switchTab('watchlist',this)" data-tab="watchlist" title="Press 6">Watchlist</button>
-  <button class="nav-tab" onclick="switchTab('intelligence',this)" data-tab="intelligence" title="Press 7">Case Intel</button>
-  <button class="nav-tab" onclick="switchTab('settings',this)" data-tab="settings" title="Press 8">Settings</button>
+  <button class="nav-tab" onclick="switchTab('settings',this)" data-tab="settings" title="Press 7">Settings</button>
 </nav>
   <div class="header-right">
     <button class="price-source-badge" onclick="goTab('settings')" title="Change your CSFloat key in Settings">
@@ -1031,7 +964,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
 
   <div class="tab-panel neo" id="tab-analytics">
     <div class="jump" id="jumpBar" role="navigation" aria-label="Sections">
-      <button onclick="jumpTo(this)" data-to="secValue">Value</button><button onclick="jumpTo(this)" data-to="secMoves">Price moves</button><button onclick="jumpTo(this)" data-to="secHold">What you hold</button><button onclick="jumpTo(this)" data-to="secMonths">Sales by month</button><button onclick="jumpTo(this)" data-to="secLong">Long-term history</button><button onclick="jumpTo(this)" data-to="secHealth">Health</button>
+      <button onclick="jumpTo(this)" data-to="secValue">Value</button><button onclick="jumpTo(this)" data-to="secMoves">Price moves</button><button onclick="jumpTo(this)" data-to="secHold">What you hold</button><button onclick="jumpTo(this)" data-to="secCases" id="caseJump">Cases</button><button onclick="jumpTo(this)" data-to="secMonths">Sales by month</button><button onclick="jumpTo(this)" data-to="secLong">Long-term history</button><button onclick="jumpTo(this)" data-to="secHealth">Health</button>
     </div>
     <!-- Portfolio value over time -->
     <div class="tab-head" id="secValue"><div><div class="tab-title">Portfolio value</div><div class="hint">Saved each day you open the app</div></div>
@@ -1069,6 +1002,12 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
       <div class="card"><div class="card-title">Best performers</div><div id="analyticsTop"></div></div>
       <div class="card"><div class="card-title">Worst performers</div><div id="analyticsBottom"></div></div>
     </div>
+
+    <!-- Cases -->
+    <div class="tab-head sec" id="secCases"><div><div class="tab-title">Cases</div><div class="hint" id="caseSource"></div></div>
+      <button class="btn btn-secondary" onclick="updateCaseData()" id="caseDataBtn">Update from Steam</button>
+    </div>
+    <div class="table-wrap" id="caseTableWrap" style="overflow-x:auto;"><table><thead><tr><th>Case</th><th class="r">You hold</th><th class="r">Price</th><th class="r">Price, 7 days</th><th class="r">Price, 30 days</th><th class="r">Above 90-day low</th><th class="r">Steam listings</th><th class="r">Listings change</th><th class="r">Stopped dropping</th></tr></thead><tbody id="caseTableBody"></tbody></table></div>
 
     <!-- Monthly -->
     <div class="tab-head sec" id="secMonths"><div><div class="tab-title">Profit from sales by month</div></div>
@@ -1111,36 +1050,6 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
       <div id="healthStaleness"></div>
     </div>
     <div class="empty-state" id="healthEmpty" style="display:none;"><h3>No prices yet</h3><p>Refresh prices in Holdings to see your report</p></div>
-  </div>
-
-  <div class="tab-panel neo" id="tab-intelligence">
-    <div class="tab-head">
-      <div><div class="tab-title">Case Intel</div><div class="hint">Scores your cases out of 100 from Steam supply, age and price</div></div>
-      <span class="hint">Last run: <span id="ciLastUpdate">not yet</span></span>
-      <button class="btn btn-primary" onclick="runCaseIntelligence()" id="ciRefreshBtn">Score my cases</button>
-    </div>
-    <div class="card ci-how">
-      <div class="ci-legend-items">
-        <b>What counts</b>
-        <span class="alloc-key"><i style="background:#38bdf8"></i>Steam supply <span>35%</span></span>
-        <span class="alloc-key"><i style="background:#a78bfa"></i>Time since it stopped dropping <span>30%</span></span>
-        <span class="alloc-key"><i style="background:#22c55e"></i>Price against its 90-day low <span>20%</span></span>
-        <span class="alloc-key"><i style="background:#f97316"></i>30-day price change <span>15%</span></span>
-      </div>
-      <div class="hint">Gets more accurate the longer you use the app. Anything without enough history yet scores a neutral 50 and is marked.</div>
-    </div>
-    <div id="ciLoading" style="display:none;text-align:center;padding:60px 20px;"><div class="ci-spinner"></div><div class="hint" style="margin-top:16px;" id="ciLoadingText">Getting market data...</div></div>
-    <div id="ciEmpty" class="empty-state"><h3>No scores yet</h3><p>Click Score my cases to get live data for the cases you hold</p></div>
-    <div id="ciResults" style="display:none;">
-      <div class="ci-summary-grid" id="ciSummaryGrid"></div>
-      <div class="ci-cards-grid" id="ciCardsGrid"></div>
-      <div class="tab-head sec"><div><div class="tab-title">All the data</div><div class="hint">Highest score first</div></div></div>
-      <div class="table-wrap" style="overflow-x:auto;">
-        <table id="ciTable"><thead><tr>
-          <th>Case</th><th class="r">Score</th><th>Grade</th><th>Drops</th><th class="r">Steam listings</th><th class="r">Supply change</th><th class="r">7 days</th><th class="r">30 days</th><th class="r">Stopped dropping</th><th class="r">Price</th><th class="r">Above 90-day low</th><th class="r">You hold</th>
-        </tr></thead><tbody id="ciTableBody"></tbody></table>
-      </div>
-    </div>
   </div>
 
   <!-- ===== SETTINGS / MIGRATION TAB ===== -->
@@ -1561,7 +1470,10 @@ kbd{display:inline-block;min-width:24px;padding:2px 8px;border:1px solid var(--b
         <div class="form-row"><label for="skinBuyPrice">Price paid, each</label><div class="e-money"><input type="number" id="skinBuyPrice" step="0.01" placeholder="0.00" oninput="updateEntryTotal('skin')"><select id="skinBuyCcy" class="ccy-select" aria-label="Currency" onchange="updateEntryTotal('skin')"></select></div></div>
         <div class="form-row"><label for="skinQty">Quantity</label><input type="number" id="skinQty" value="1" min="1" oninput="updateEntryTotal('skin')"></div>
       </div>
-      <div class="form-row"><label for="skinType">Type</label><select id="skinType"><option value="skin">Skin</option><option value="knife">Knife/Glove</option><option value="agent">Agent</option></select></div>
+      <div class="form-two">
+        <div class="form-row"><label for="skinType">Type</label><select id="skinType"><option value="skin">Skin</option><option value="knife">Knife/Glove</option><option value="agent">Agent</option></select></div>
+        <div class="form-row"><label for="skinBuyDate">Date bought</label><input type="date" id="skinBuyDate"></div>
+      </div>
       <div class="e-result e-total"><div class="e-cap">Total cost</div><div class="e-big" id="skinTotal">£0.00</div></div>
       <details id="skinMore">
         <summary>More options</summary>
@@ -1759,6 +1671,7 @@ const STORE_KEYS = [
   'cs2vault_price_log',
   'cs2vault_steam_history',
   'cs2vault_case_supply',
+  'cs2vault_case_history',
   'cs2vault_fx_cache',
   'cs2vault_display_currency',
   'cs2vault_tax_jurisdiction',

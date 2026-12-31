@@ -13,7 +13,6 @@ Professional CS2 investment portfolio tracker built with Electron. Track holding
 - `src/index.html` — UI layout + CSS (~1,250 lines): all tabs, modals, styles
 - `src/main.js` — Electron main process (~280 lines): window management, IPC handlers, HTTP proxy with Brotli/gzip decompression, auto-updater
 - `src/preload.js` — IPC bridge exposing `window.cs2vault` API to renderer
-- `src/storage-bridge.js` — electron-store initialisation and key management
 - `package.json` — dependencies, electron-builder config, GitHub publish config
 
 **Data storage:** electron-store (JSON file at `%APPDATA%/cs2vault/`)
@@ -29,7 +28,8 @@ Professional CS2 investment portfolio tracker built with Electron. Track holding
 - `cs2vault_pricempire_key` — Pricempire API key
 - `cs2vault_price_log` — per-item price history from refreshes
 - `cs2vault_steam_history` — Steam Market historical price data (parsed from listing pages)
-- `cs2vault_case_supply` — Case Intel supply snapshots (listing counts over time, keyed by market hash)
+- `cs2vault_case_supply` — Steam listing counts for cases over time, keyed by market hash
+- `cs2vault_case_history` — daily Steam prices for cases held, last 100 days (re-fetchable, not in backups)
 - `cs2vault_fx_cache` — historical FX rates (keyed `date|from|to`, cached permanently)
 - `cs2vault_display_currency` — display currency setting (default GBP)
 - `cs2vault_tax_jurisdiction` — active tax jurisdiction (UK / US / DE / CA / SE / PL / AU / NO / DK / FI; default UK)
@@ -198,14 +198,9 @@ Professional CS2 investment portfolio tracker built with Electron. Track holding
 - Watchlist — track items you don't own yet; prices fetch with the main refresh
 - Price Alerts section (merged from the old Alerts tab in v2.5.0) — target price + direction (above/below), native Windows notifications when triggered
 
-### Case Intel Tab
-- Case investment scoring built **entirely on measured data** (v2.5.0): Supply Trend 35% (real listing-count delta vs previous snapshot), Discontinuation Age 30% (factual dates), Price vs 90D Low 20% (from the app's own price log), 30D Momentum 15%
-- Components without enough history yet score a neutral 50, render dimmed, and each card shows a "N/4 signals live" confidence chip — accuracy builds automatically with regular use
-- **Real supply tracking** — fetches live Steam listing counts on each analysis run, saves snapshots to `cs2vault_case_supply`. On subsequent runs shows actual supply delta vs previous snapshot (e.g. ↓ 3.2K (-4%)) — green = shrinking supply, red = growing
-- **Price momentum columns** — 7D and 30D % price change pulled from existing price log, shown on both cards and table
-- Neutral grades only (S/A–F) plus a **drop-pool status badge (v2.8.0)** on every card and table row: ⚡ ACTIVE DROP / RARE DROP / ARMORY · STILL SOLD / DISCONTINUED — hardcoded per case, verified June 2026 (Valve removed the entire rare drop pool 17 Dec 2025, so legacy cases no longer drop at all; Armory cases like Fever are still sold in-game). Disc. Age scoring is pool-aware — no buy/sell signal labels
-- Snapshots pruned after 6 months on launch
-- Table columns: Score, Grade, Drop Pool, Steam Listings, Supply Trend, 7D, 30D, Months Discontinued, Current Price, vs 90D Low, Holdings
+### Cases table (on Analytics)
+- Per case held: price, 7 and 30-day price change, how far above its 90-day low, Steam listings, change in listings, and when it stopped dropping
+- Price changes use Steam's daily sale prices, updated with auto-refresh or by **Update from Steam**
 
 ### Settings Tab
 - **Tax & Cost Basis** — tax jurisdiction selector (UK / US / Germany / Canada / Sweden / Poland / Australia / Norway / Denmark / Finland) sets the full tax profile and reporting currency; cost-basis method selector (pooling / FIFO / specific — UK locked to pooling). Mid-year change warnings when disposals already exist in the current tax year
