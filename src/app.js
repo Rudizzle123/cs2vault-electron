@@ -1939,16 +1939,29 @@ function loadPatternSales() {
   if (!_patSales || raw !== _patSalesRaw) { _patSalesRaw = raw; try { _patSales = JSON.parse(raw) || {}; } catch { _patSales = {}; } }
   return _patSales;
 }
+// Charms whose sold prices are shown, at Rudi's request. The ranges are in CHARM_PATTERNS.
+const CHARM_SALES = ['Die-cast AK (Gold)', 'Die-cast AK (Orange)', 'Die-cast AK (Red)', 'Die-cast AK (Blue)', 'Diamond Dog (Low ID)'];
+const CHARM_SALES_DAYS = 90;
+function _charmSales(item) {
+  const c = CHARM_SALES.includes(item.name) ? CHARM_PATTERNS[item.name] : null;
+  return c ? { base: c.base, min: c.min, max: c.max === 100000 ? 100001 : c.max } : null;
+}
+const _salesBusy = new Set();   // the four Die-cast AKs share one list, so only ask for it once
 async function updatePatternSales(item) {
-  const hash = item.marketHash;
-  if (!item.pattern || !hash || !getApiKey()) return;
+  const charm = _charmSales(item), hash = charm ? charm.base : item.pattern ? item.marketHash : '';
+  if (!hash || !getApiKey() || _salesBusy.has(hash)) return;
   const was = loadPatternSales()[hash];
   if (was && Date.now() - was.checkedAt < 3600000) return;
-  const res = await window.cs2vault.fetch('https://csfloat.com/api/v1/history/' + encodeURIComponent(hash) + '/sales', { 'Authorization': getApiKey() });
-  if (res.status !== 200) { console.warn('[Pattern] Sales HTTP ' + res.status + ' for ' + hash); return; }
-  const body = JSON.parse(res.body), rate = await getGBPRate();
-  const next = patternPrices.addSales(loadPatternSales()[hash], Array.isArray(body) ? body : body.data, rate, hash, Date.now());
-  window._storeSet(PATTERN_SALES_KEY, JSON.stringify({ ...loadPatternSales(), [hash]: next }));
+  _salesBusy.add(hash);
+  try {
+    const res = await window.cs2vault.fetch('https://csfloat.com/api/v1/history/' + encodeURIComponent(hash) + '/sales', { 'Authorization': getApiKey() });
+    if (res.status !== 200) { console.warn('[Pattern] Sales HTTP ' + res.status + ' for ' + hash); return; }
+    const body = JSON.parse(res.body), rate = await getGBPRate();
+    const ranges = CHARM_SALES.map(n => _charmSales({ name: n })).filter(c => c.base === hash);
+    const opts = charm ? { field: 'keychain_pattern', days: CHARM_SALES_DAYS, keep: n => ranges.some(c => n >= c.min && n < c.max) } : {};
+    const next = patternPrices.addSales(loadPatternSales()[hash], Array.isArray(body) ? body : body.data, rate, hash, Date.now(), opts);
+    window._storeSet(PATTERN_SALES_KEY, JSON.stringify({ ...loadPatternSales(), [hash]: next }));
+  } finally { _salesBusy.delete(hash); }
 }
 
 // The pattern price, if the item is set to use it and one has been seen.
@@ -1967,7 +1980,15 @@ function _patternNow(item, d) {
 
 // The line under an item's name: what the pattern has sold for. The current price is in the
 // CSFloat column when it's the one being used, otherwise it's here too.
+function charmSalesHtml(item, charm) {
+  const saved = loadPatternSales()[charm.base], t = patternPrices.typical(charm, saved);
+  const text = t ? (t.count > 1 ? 'Recent sales around ' + fmtMoneyLoc(t.price, 2) + ', ' + t.count + ' sales' : 'Sold for ' + fmtMoneyLoc(t.price, 2) + ', 1 sale') + ' since ' + fmtDay(t.since)
+    : saved ? 'No sales seen since ' + fmtDay(saved.since) : 'Sales not checked yet';
+  return '<small class="pattern" title="The middle price of the CSFloat sales in this pattern range that this app has seen, over the last ' + CHARM_SALES_DAYS + ' days. CSFloat only shows the last 40 sales, so some are missed while the app is closed. Not used for profit.">' + text + '</small>';
+}
 function patternHtml(item) {
+  const charm = _charmSales(item);
+  if (charm) return charmSalesHtml(item, charm);
   const d = patternPrices.describe(item.pattern, loadPatternPrices()[item.id]);
   if (!d) return '';
   const parts = getPatternPrice(item) != null ? [] : [_patternNow(item, d)];

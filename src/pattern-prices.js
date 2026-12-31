@@ -31,23 +31,26 @@
   }
 
   // Add newly fetched CSFloat sales to the ones already kept, each counted once.
+  // opts for charms: field (where the pattern number is), keep(pattern) and days.
   const KEEP_DAYS = 730, KEEP_MAX = 5000;
-  function addSales(saved, fetched, rate, marketHash, now) {
+  function addSales(saved, fetched, rate, marketHash, now, opts) {
+    const o = { field: 'paint_seed', keep: () => true, days: KEEP_DAYS, ...opts };
     const sales = new Map(((saved && saved.sales) || []).map(s => [s[0], s]));
     const days = [];
     (fetched || []).forEach(l => {
-      if (!l || !l.id || !(l.price > 0) || !l.item || l.item.paint_seed == null) return;
+      if (!l || !l.id || !(l.price > 0) || !l.item || l.item[o.field] == null) return;
       if (l.item.market_hash_name && l.item.market_hash_name !== marketHash) return;
       const day = String(l.sold_at || l.created_at || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
       days.push(day);
-      if (!sales.has(l.id)) sales.set(l.id, [l.id, l.item.paint_seed, +(l.price / 100 * rate).toFixed(2), day]);
+      if (!sales.has(l.id) && o.keep(l.item[o.field])) sales.set(l.id, [l.id, l.item[o.field], +(l.price / 100 * rate).toFixed(2), day]);
     });
-    const oldest = new Date(now - KEEP_DAYS * 86400000).toISOString().slice(0, 10);
+    const oldest = new Date(now - o.days * 86400000).toISOString().slice(0, 10);
     const kept = [...sales.values()].filter(s => s[3] >= oldest).sort((a, b) => a[3] < b[3] ? 1 : a[3] > b[3] ? -1 : 0).slice(0, KEEP_MAX);
     const today = new Date(now).toISOString().slice(0, 10);
     const since = [saved && saved.since, ...days].filter(Boolean).sort()[0] || today;
-    return { since: since < oldest ? oldest : since, checkedAt: now, sales: kept };
+    const cut = kept.length === KEEP_MAX ? kept[KEEP_MAX - 1][3] : oldest;   // full: only as far back as what's left
+    return { since: since < cut ? cut : since, checkedAt: now, sales: kept };
   }
 
   // Average sold price of the item's own pattern, or of the similar ones if it has no sales yet.
@@ -58,7 +61,17 @@
     return prices.length ? { own: own.length > 0, price: prices.reduce((a, b) => a + b, 0) / prices.length, count: prices.length, since: saved.since } : null;
   }
 
-  const api = { parseSeeds, cheapest, valid, describe, addSales, average };
+  // Typical sold price for a range of charm patterns. The middle one, because a few very low
+  // numbers go for many times the rest and would drag an average up.
+  function typical(range, saved) {
+    if (!range || !saved) return null;
+    const p = (saved.sales || []).filter(s => s[1] >= range.min && s[1] < range.max).map(s => s[2]).sort((a, b) => a - b);
+    if (!p.length) return null;
+    const m = p.length >> 1;
+    return { price: p.length % 2 ? p[m] : (p[m - 1] + p[m]) / 2, count: p.length, since: saved.since };
+  }
+
+  const api = { parseSeeds, cheapest, valid, describe, addSales, average, typical };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.patternPrices = api;
 })(typeof window !== 'undefined' ? window : globalThis);

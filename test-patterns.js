@@ -32,5 +32,14 @@ check('similar ones when it has none', p.average({ seed: 1, similar: [555] }, sv
 check('none at all', p.average({ seed: 1, similar: [] }, sv), null);
 check('other wears and junk ignored', p.addSales(null, [S('x', 5, 449, '2026-12-30', 'Other'), null, { id: 'y' }], 1, N, NOW).sales, []);
 check('over two years old dropped', p.addSales(null, [S('z', 5, 449, '2024-01-01')], 1, N, NOW).sales, []);
+const C = (id, price, pat, day) => ({ id, price, sold_at: day + 'T04:00:00Z', item: { keychain_pattern: pat, market_hash_name: 'Charm | Die-cast AK' } });
+const gold = { min: 0, max: 10000 }, red = { min: 20000, max: 24000 }, o = { field: 'keychain_pattern', days: 90, keep: n => n < 24000 };
+let ch = p.addSales(null, [C('1', 666, 2726, '2026-12-31'), C('2', 373, 8691, '2026-12-31'), C('3', 8521, 24, '2026-12-31'), C('4', 2019, 23620, '2026-12-31'), C('5', 226, 45000, '2026-12-30')], 1, 'Charm | Die-cast AK', NOW, o);
+check('gold: the middle sale, not dragged up by #24', p.typical(gold, ch), { price: 6.66, count: 3, since: '2026-12-30' });
+check('red', p.typical(red, ch), { price: 20.19, count: 1, since: '2026-12-30' });
+check('colours not tracked are not kept', ch.sales.length, 4);
+ch = p.addSales(ch, [C('6', 3130, 21250, '2026-12-31'), C('7', 380, 20000 - 1, '2026-12-31')], 1, 'Charm | Die-cast AK', NOW, o);
+check('two sales: halfway', p.typical(red, ch).price, 25.745); check('19,999 is not red', p.typical(red, ch).count, 2);
+check('none in range', p.typical({ min: 87000, max: 100001 }, ch), null);
 console.log('\n--- ' + pass + ' passed, ' + fail + ' failed ---');
 process.exit(fail ? 1 : 0);
