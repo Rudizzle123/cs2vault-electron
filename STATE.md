@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 31 December 2026 (v3.26.0: how fast things sell, watchlist removed) | Current version: v3.26.0
+Last updated: 31 December 2026 (v3.26.1: missing Steam prices) | Current version: v3.26.1
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.26.0 (31 Dec: how fast things sell, watchlist removed; v3.25.0 the same day: sold prices for Die-cast AK colours and Diamond Dog Low ID; v3.24.0 the same day: pattern price in the CSFloat column, average sold price; v3.23.0 the same day: pattern template prices; v3.22.0 the same day: UK 30-day rule fixed, Case Intel replaced by a cases table on Analytics, code check; v3.21.0 28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.26.1 (31 Dec: missing Steam prices fixed; v3.26.0 the same day: how fast things sell, watchlist removed; v3.25.0 the same day: sold prices for Die-cast AK colours and Diamond Dog Low ID; v3.24.0 the same day: pattern price in the CSFloat column, average sold price; v3.23.0 the same day: pattern template prices; v3.22.0 the same day: UK 30-day rule fixed, Case Intel replaced by a cases table on Analytics, code check; v3.21.0 28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -25,6 +25,14 @@ Last updated: 31 December 2026 (v3.26.0: how fast things sell, watchlist removed
 ---
 
 ## What's Been Built (Complete)
+
+### v3.26.1 — Missing Steam prices ✅
+Price fetching only. No tax-engine, import, Steam login or updater changes.
+
+- **Fault:** when Steam refused one item (429), its Steam price was wiped and Steam-priced items fell back to CSFloat, so profit and totals jumped
+- **`keepMissingPlatform()`** keeps the missing site's last price for up to 3 days, with its age under it. RULE: every place that saves fetched prices goes through it
+- **Second go:** items Steam refused are tried again at the end of a bulk refresh, after 20 seconds
+- **Fewer requests:** stickers saved with "(Holo)" that Steam lists without it are asked for by the right name first (`isListedItem()`). The old listing-page fallback is gone; it had returned nothing since Nov 2026
 
 ### v3.26.0 — How fast things sell, watchlist removed ✅
 No tax-engine, import, Steam login or updater changes. New saved data only.

@@ -108,6 +108,7 @@ function loadData() {
 function applyHoldingPrice(id, prices) {
   const live = holdings.find(h => h.id === id);
   if (!live || !prices) return;
+  prices = keepMissingPlatform(live, prices);
   live.prices = prices;
   recordPrice(live, prices);
 }
@@ -1803,14 +1804,8 @@ async function fetchSteamPrices(marketHashName) {
   const encoded = encodeURIComponent(marketHashName);
   const gbpRate = await getGBPRate();
 
-  // Try priceoverview first (currency=2 = GBP, no conversion needed).
-  // priceoverview is the RELIABLE path for cheap high-volume stickers (Elemental Craft
-  // pack etc.) — their listing-HTML pages are huge and don't embed the var line1 history
-  // block the HTML parser needs, so for them the HTML fallback returns "no price history"
-  // and is NOT a real safety net. On a bulk refresh Steam rate-limits (429) the most-
-  // requested cheap items first, so we retry priceoverview with backoff before giving up,
-  // and on a PERSISTENT 429 we return null (no HTML attempt) so the bulk lane's adaptive
-  // backoff widens the gap and the item gets a clean shot on the next pass.
+  // Steam answers 429 when asked too often, so wait and retry. If it still refuses, the
+  // caller keeps the last price and the bulk refresh tries once more at the end.
   let overview429 = false;
   try {
     const url = `https://steamcommunity.com/market/priceoverview/?appid=730&currency=2&market_hash_name=${encoded}`;
@@ -1840,50 +1835,16 @@ async function fetchSteamPrices(marketHashName) {
           if (lowest != null || lastSold != null) {
             return { lowest, lastSold, avg7d: null, source: 'steam' };
           }
-          console.log(`[Steam] priceoverview no prices for ${marketHashName}, trying HTML fallback`);
+          console.log(`[Steam] priceoverview no prices for ${marketHashName}`);
         }
       }
-      break;   // non-429, non-success → fall through to HTML fallback below
+      break;   // Steam answered, but it has no price under this name
     }
   } catch(e) {
     console.warn(`[Steam] priceoverview failed for ${marketHashName}:`, e.message);
   }
 
-  // Persistent 429 on priceoverview → don't burn the (throttled, unreliable-for-these-items)
-  // HTML path; return null so the bulk lane backs off and retries cleanly next pass.
-  if (overview429) {
-    console.warn(`[Steam] priceoverview still rate limited for ${marketHashName} after retries — skipping HTML, will retry next refresh`);
-    return null;
-  }
-
-  // Fallback: parse the Steam market listing HTML page.
-  // This is the most reliable method — same page the browser loads, always has price history,
-  // prices already in GBP, uses our existing parseSteamPriceHistory() which is proven to work.
-  try {
-    const listingUrl = `https://steamcommunity.com/market/listings/730/${encoded}`;
-    console.log(`[Steam] HTML listing fallback for ${marketHashName}`);
-    const res = await window.cs2vault.fetch(listingUrl, {});
-    if (res.status === 200) {
-      const history = parseSteamPriceHistory(res.body);
-      if (history && history.length > 0) {
-        const lastEntry = history[history.length - 1];
-        const lastSold = lastEntry.price;
-        const cutoff = Date.now() - (30 * 24 * 60 * 60 * 1000);
-        const recent = history.filter(e => e.ts >= cutoff);
-        const avg30d = recent.length > 0
-          ? recent.reduce((s, e) => s + e.price, 0) / recent.length
-          : lastSold;
-        console.log(`[Steam] HTML fallback lastSold=£${lastSold?.toFixed(4)}, avg30d=£${avg30d?.toFixed(4)} for ${marketHashName}`);
-        return { lowest: lastSold, lastSold, avg7d: avg30d, source: 'steam' };
-      }
-      console.warn(`[Steam] HTML listing no price history for ${marketHashName}`);
-    } else {
-      console.warn(`[Steam] HTML listing HTTP ${res.status} for ${marketHashName}`);
-    }
-  } catch(e) {
-    console.error(`[Steam] HTML fallback failed for ${marketHashName}:`, e.message);
-  }
-
+  if (overview429) console.warn(`[Steam] still rate limited for ${marketHashName}`);
   return null;
 }
 
@@ -2151,6 +2112,12 @@ async function fetchSteamLane(item) {
     // Fix known capitalisation mismatches between CSFloat and Steam naming
     steamHash = steamHash.replace('From the Deep', 'From The Deep');
     steamHash = steamHash.replace('| Axia', '| AXIA');
+    // Some are saved with a finish Steam doesn't use, like "Fly High (Holo)". Ask for the
+    // right name first: every wrong one is a wasted request that brings on the rate limit.
+    if (item.type === 'sticker' && !isListedItem(steamHash)) {
+      const plain = steamHash.replace(/\s*\((Holo|Glitter|Foil|Lenticular)\)\s*$/, '').trim();
+      if (isListedItem(plain)) steamHash = plain;
+    }
     _steamRateLimited = false;
     let stm = await fetchSteamPrices(steamHash);
     // If no result and the hash ends with a variant suffix, try stripping it —
@@ -2190,6 +2157,23 @@ async function fetchAllPlatformPrices(item) {
   if (stm) results.steam = stm;
   if (Object.keys(results).length === 0) return null;
   return results;
+}
+
+// If one site answered and the other didn't, keep the other's last price for up to 3 days,
+// marked with when it's from. Dropping it switched the item to the other site's price, so
+// profit and totals jumped whenever Steam was busy.
+const KEEP_PRICE_MS = 3 * 86400000;
+function keepMissingPlatform(item, prices) {
+  const old = item.prices, plats = prices && prices.platforms;
+  if (!plats) return prices;
+  const out = { ...plats };
+  if (old && old.platforms && (!old.hash || old.hash === item.marketHash)) ['csfloat', 'steam'].forEach(p => {
+    const was = old.platforms[p];
+    if (out[p] || !was) return;
+    const from = was.keptFrom || old.fetchedAt || 0;
+    if (Date.now() - from < KEEP_PRICE_MS) out[p] = { ...was, keptFrom: from };
+  });
+  return { ...prices, ...combinePlatformPrices(out), hash: item.marketHash };
 }
 
 // Fetch both platforms, return combined prices object
@@ -2293,18 +2277,30 @@ async function runTwoLaneRefresh(items, opts = {}) {
   // Steam lane — sequential, adaptive delay (back off on failure = likely rate limit)
   const stLane = (async () => {
     let delay = opts.steamDelayMs || STEAM_BASE_DELAY_MS;
+    const again = [];   // refused by Steam: one more go at the end, after a pause
     for (let i = 0; i < work.length; i++) {
       const it = work[i];
       const st = state.get(it.id);
       _steamRateLimited = false;
       try { st.steam = await fetchSteamLane(it); } catch(e) { /* lane already logs */ }
-      st.stDone = true;
-      finalize(st);
+      if (!st.steam && _steamRateLimited) again.push(it);
+      else { st.stDone = true; finalize(st); }
       // Back off on a failed lookup OR a detected 429 (even if the retry rescued it) —
       // a 429 means Steam is throttling, so widen the gap before the next item.
       const ok = st.steam && !_steamRateLimited;
       delay = ok ? (opts.steamDelayMs || STEAM_BASE_DELAY_MS) : Math.min(delay * 2, 6000);
       if (i < work.length - 1) await sleep(delay);
+    }
+    for (let i = 0; i < again.length; i++) {
+      const st = state.get(again[i].id);
+      // Still refusing after the first few? Leave the rest, they keep their last price.
+      if (i < 3 || !_steamRateLimited) {
+        await sleep(i ? 4000 : 20000);
+        _steamRateLimited = false;
+        try { st.steam = await fetchSteamLane(again[i]); } catch(e) { /* lane already logs */ }
+      }
+      st.stDone = true;
+      finalize(st);
     }
   })();
 
@@ -2506,7 +2502,7 @@ function renderPriceColumns(item, p, ago) {
         <div class="plat-cell">
           <span class="plat-icon">${info.icon}</span>
           <span class="plat-val">${val != null ? fmt(val) : '<span class="price-loading">—</span>'}</span>
-        </div>
+        </div>${val != null && p.platforms[name].keptFrom ? '<small title="' + (name === 'steam' ? 'Steam' : 'CSFloat') + ' didn\u2019t answer last time, so this is the last price it gave">' + timeAgo(p.platforms[name].keptFrom) + '</small>' : ''}
       </td>`;
     };
     return (getPatternPrice(item) != null ? patternCell(item, getPlatformPrice(item, 'csfloat')) : platHtml('csfloat')) + platHtml('steam');
@@ -6791,6 +6787,7 @@ function renderSkins() {
 // then merge this item's fresh prices back in without resurrecting sold items.
 function mergeSkinPrices(skin, prices, deferSave) {
   if (prices) {
+    prices = keepMissingPlatform(skin, prices);
     skin.prices = prices;
     recordPrice(skin, skin.prices);
   }
@@ -6846,17 +6843,7 @@ async function refreshSingleSkin(id) {
   if (!skin) return;
   const multi = await fetchAllPlatformPrices(skin);
   if (multi) {
-    const allLowest = [multi.csfloat?.lowest, multi.steam?.lowest].filter(v => v != null && v > 0);
-    const allLastSold = [multi.csfloat?.lastSold, multi.steam?.lastSold].filter(v => v != null && v > 0);
-    const allAvg = [multi.csfloat?.avg7d].filter(v => v != null && v > 0);
-    skin.prices = {
-      lowest: allLowest.length ? Math.min(...allLowest) : null,
-      lastSold: allLastSold.length ? Math.min(...allLastSold) : null,
-      avg7d: allAvg.length ? allAvg[0] : null,
-      source: 'multi',
-      platforms: multi,
-      fetchedAt: Date.now()
-    };
+    skin.prices = keepMissingPlatform(skin, { ...combinePlatformPrices(multi), fetchedAt: Date.now() });
     toast(`Updated: ${skin.name}`, 'success');
     recordPrice(skin, skin.prices);
   } else toast(`Failed: ${skin.name}`, 'error');

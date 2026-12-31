@@ -35,6 +35,16 @@ function _buildItemIndex() {
   return idx;
 }
 
+// Is this exactly the name of a real item? (Skins are listed without their wear, so not those.)
+let _itemNames = null;
+function isListedItem(hash) {
+  if (!_itemNames) {
+    _itemNames = new Set();
+    Object.keys(ITEM_LIST).forEach(function(type) { ITEM_LIST[type].forEach(function(n) { _itemNames.add(type === 'Sticker' ? 'Sticker | ' + n : n); }); });
+  }
+  return _itemNames.has(hash);
+}
+
 // Every typed word must start a word in the name. Best matches first.
 function searchItemList(query, max) {
   if (!_itemIndex) _itemIndex = _buildItemIndex();
