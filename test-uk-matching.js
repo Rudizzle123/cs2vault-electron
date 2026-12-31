@@ -3,10 +3,10 @@
  * and that selling never loses or invents cost.
  * Run: node test-uk-matching.js */
 const fs = require('fs'), path = require('path');
-const lines = fs.readFileSync(path.join(__dirname, 'src/app.js'), 'utf8').split('\n');
+const lines = fs.readFileSync(path.join(__dirname, 'src/app.js'), 'utf8').split(/\r?\n/);   // Windows checkouts have \r\n
 const fn = n => { const i = lines.findIndex(l => l.startsWith('function ' + n + '(')); if (i < 0) throw new Error('not found: ' + n);
   if (/\}$/.test(lines[i]) && lines[i].split('{').length === lines[i].split('}').length) return lines[i];
-  let j = i; while (lines[j] !== '}') j++; return lines.slice(i, j + 1).join('\n'); };
+  const j = lines.indexOf('}', i); if (j < 0) throw new Error('no end: ' + n); return lines.slice(i, j + 1).join('\n'); };
 let holdings = [], skins = [], tradeHistory = [], _m = 'pooling', _j = 'UK', _n = 0;
 const uid = () => 'u' + (++_n), getCostBasisMethod = () => _m, getTaxJurisdiction = () => _j;
 eval(['makeLot', 'ensureLots', 'consumeLotsInPlace', 'takeFromHolding', 'lotPaid', 'splitAcq', 'recalcHoldingFromLots', '_itemKey', '_matchItemTimeline',
