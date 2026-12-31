@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 31 December 2026 (v3.23.0: pattern template prices) | Current version: v3.23.0
+Last updated: 31 December 2026 (v3.24.0: pattern price in the CSFloat column, sold prices) | Current version: v3.24.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.23.0 (31 Dec: pattern template prices; v3.22.0 the same day: UK 30-day rule fixed, Case Intel replaced by a cases table on Analytics, code check; v3.21.0 28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.24.0 (31 Dec: pattern price in the CSFloat column, average sold price; v3.23.0 the same day: pattern template prices; v3.22.0 the same day: UK 30-day rule fixed, Case Intel replaced by a cases table on Analytics, code check; v3.21.0 28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -27,6 +27,16 @@ Last updated: 31 December 2026 (v3.23.0: pattern template prices) | Current vers
 
 ## What's Been Built (Complete)
 
+### v3.24.0 — Pattern price in the main column, average sold price ✅
+No tax-engine, import, Steam login or updater changes. New saved data only.
+
+- **CSFloat column** shows the pattern price when "use for profit" is ticked, with "Pattern 449" and the normal price under it
+- **Under the name:** average sold price of the pattern, or of the similar ones if it has no sales yet (labelled "similar")
+- **Where sales come from:** `/api/v1/history/<name>/sales`. Not in CSFloat's docs. It returns the last 40 sales of the skin and ignores `paint_seed`, so the app collects them: at most hourly, with price refreshes, only for skins with a pattern. Sales made while the app is closed are missed if more than 40 follow
+- **Data:** new key `cs2vault_pattern_sales`, by market name, up to 2 years. In `STORE_KEYS`, backup, restore and Clear All. Profit never uses it
+- **Not checked:** the app's own request for sales
+- **Tests:** patterns 28
+
 ### v3.23.0 — Pattern template prices ✅
 No tax-engine, import, Steam login or updater changes. New saved data only. Shipped without a test build, at Rudi's request.
 
@@ -36,7 +46,7 @@ No tax-engine, import, Steam login or updater changes. New saved data only. Ship
 - **Data:** new key `cs2vault_pattern_prices`, kept apart from `item.prices`. In `STORE_KEYS`, backup, restore and Clear All
 - **RULE:** `getBestPrice()` returns the pattern price when ticked. `getMarketPrice()` is always the ordinary one; use it for anything compared with price history
 - **Steam** isn't used: how to ask it for a pattern wasn't found
-- **Not checked:** the app's own request to CSFloat with `paint_seed`
+- **Checked** on Rudi's PC: found a live 449 Galil Sandstorm at £3.93
 - **Tests:** new `test-patterns.js` (20), in both workflows. Logic is in `src/pattern-prices.js`
 
 ### v3.22.0 — 30-day rule fixed, Case Intel cut down to a table, code check ✅

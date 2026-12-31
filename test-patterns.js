@@ -22,5 +22,15 @@ check('a similar one', p.describe(pat, { seed: 555, price: 7, count: 1, seenAt: 
 check('never seen', p.describe(pat, { checkedAt: 9 }).state, 'none'); check('not checked', p.describe(pat, undefined).state, 'unchecked');
 check('price of a pattern no longer compared is dropped', p.valid({ seed: 449, similar: [] }, { seed: 555, price: 7 }), false);
 check('no pattern set', p.describe(null, { price: 1 }), null);
+const NOW = Date.UTC(2026, 11, 31), S = (id, price, seed, day, name) => ({ id, price, sold_at: day + 'T04:28:19Z', item: { paint_seed: seed, market_hash_name: name || N } });
+let sv = p.addSales(null, [S('a', 500, 449, '2026-12-20'), S('b', 1000, 555, '2026-12-16'), S('c', 139, 699, '2026-12-31')], .8, N, NOW);
+check('starts at the oldest sale seen', sv.since, '2026-12-16'); check('kept in GBP', sv.sales.find(x => x[0] === 'a')[2], 4);
+check('one sale of its own', p.average(pat, sv), { own: true, price: 4, count: 1, since: '2026-12-16' });
+sv = p.addSales(sv, [S('a', 500, 449, '2026-12-20'), S('d', 1000, 449, '2026-12-30')], .9, N, NOW);
+check('the same sale is not counted twice', p.average(pat, sv), { own: true, price: 6.5, count: 2, since: '2026-12-16' });
+check('similar ones when it has none', p.average({ seed: 1, similar: [555] }, sv), { own: false, price: 8, count: 1, since: '2026-12-16' });
+check('none at all', p.average({ seed: 1, similar: [] }, sv), null);
+check('other wears and junk ignored', p.addSales(null, [S('x', 5, 449, '2026-12-30', 'Other'), null, { id: 'y' }], 1, N, NOW).sales, []);
+check('over two years old dropped', p.addSales(null, [S('z', 5, 449, '2024-01-01')], 1, N, NOW).sales, []);
 console.log('\n--- ' + pass + ' passed, ' + fail + ' failed ---');
 process.exit(fail ? 1 : 0);

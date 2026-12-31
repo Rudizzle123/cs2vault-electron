@@ -30,7 +30,35 @@
     return { state: saved.seenAt === saved.checkedAt ? 'listed' : 'last-seen', own: saved.seed === pattern.seed, seed: saved.seed, price: saved.price, count: saved.count, seenAt: saved.seenAt };
   }
 
-  const api = { parseSeeds, cheapest, valid, describe };
+  // Add newly fetched CSFloat sales to the ones already kept, each counted once.
+  const KEEP_DAYS = 730, KEEP_MAX = 5000;
+  function addSales(saved, fetched, rate, marketHash, now) {
+    const sales = new Map(((saved && saved.sales) || []).map(s => [s[0], s]));
+    const days = [];
+    (fetched || []).forEach(l => {
+      if (!l || !l.id || !(l.price > 0) || !l.item || l.item.paint_seed == null) return;
+      if (l.item.market_hash_name && l.item.market_hash_name !== marketHash) return;
+      const day = String(l.sold_at || l.created_at || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+      days.push(day);
+      if (!sales.has(l.id)) sales.set(l.id, [l.id, l.item.paint_seed, +(l.price / 100 * rate).toFixed(2), day]);
+    });
+    const oldest = new Date(now - KEEP_DAYS * 86400000).toISOString().slice(0, 10);
+    const kept = [...sales.values()].filter(s => s[3] >= oldest).sort((a, b) => a[3] < b[3] ? 1 : a[3] > b[3] ? -1 : 0).slice(0, KEEP_MAX);
+    const today = new Date(now).toISOString().slice(0, 10);
+    const since = [saved && saved.since, ...days].filter(Boolean).sort()[0] || today;
+    return { since: since < oldest ? oldest : since, checkedAt: now, sales: kept };
+  }
+
+  // Average sold price of the item's own pattern, or of the similar ones if it has no sales yet.
+  function average(pattern, saved) {
+    if (!pattern || !saved) return null;
+    const of = seeds => (saved.sales || []).filter(s => seeds.includes(s[1])).map(s => s[2]);
+    const own = of([pattern.seed]), prices = own.length ? own : of(pattern.similar || []);
+    return prices.length ? { own: own.length > 0, price: prices.reduce((a, b) => a + b, 0) / prices.length, count: prices.length, since: saved.since } : null;
+  }
+
+  const api = { parseSeeds, cheapest, valid, describe, addSales, average };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.patternPrices = api;
 })(typeof window !== 'undefined' ? window : globalThis);

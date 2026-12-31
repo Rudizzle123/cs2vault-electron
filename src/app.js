@@ -1929,22 +1929,61 @@ async function updatePatternPrice(item) {
   window._storeSet(PATTERN_KEY, JSON.stringify(all));
 }
 
+// Sold prices. CSFloat only gives the last 40 sales of a skin, any pattern, so the app keeps
+// what it sees: { marketHash: { since: '2026-12-16', checkedAt, sales: [[id, seed, GBP, day], ...] } }.
+// Every pattern is kept, so changing the similar ones later still has sales to use.
+const PATTERN_SALES_KEY = 'cs2vault_pattern_sales';
+let _patSalesRaw, _patSales;
+function loadPatternSales() {
+  const raw = window._store[PATTERN_SALES_KEY];
+  if (!_patSales || raw !== _patSalesRaw) { _patSalesRaw = raw; try { _patSales = JSON.parse(raw) || {}; } catch { _patSales = {}; } }
+  return _patSales;
+}
+async function updatePatternSales(item) {
+  const hash = item.marketHash;
+  if (!item.pattern || !hash || !getApiKey()) return;
+  const was = loadPatternSales()[hash];
+  if (was && Date.now() - was.checkedAt < 3600000) return;
+  const res = await window.cs2vault.fetch('https://csfloat.com/api/v1/history/' + encodeURIComponent(hash) + '/sales', { 'Authorization': getApiKey() });
+  if (res.status !== 200) { console.warn('[Pattern] Sales HTTP ' + res.status + ' for ' + hash); return; }
+  const body = JSON.parse(res.body), rate = await getGBPRate();
+  const next = patternPrices.addSales(loadPatternSales()[hash], Array.isArray(body) ? body : body.data, rate, hash, Date.now());
+  window._storeSet(PATTERN_SALES_KEY, JSON.stringify({ ...loadPatternSales(), [hash]: next }));
+}
+
 // The pattern price, if the item is set to use it and one has been seen.
 function getPatternPrice(item) {
   const saved = item.pattern && item.pattern.use ? loadPatternPrices()[item.id] : null;
   return patternPrices.valid(item.pattern, saved) ? saved.price : null;
 }
 
-// The line under an item's name
+// What the current pattern price is: "from £3.93 on CSFloat", "last seen ..." and so on
+function _patternNow(item, d) {
+  const day = d.seenAt ? fmtDay(localDateStr(new Date(d.seenAt))) : '';
+  if (d.state === 'unchecked') return item.marketHash ? 'price not checked yet' : 'add a market name to track it';
+  if (d.state === 'none') return 'none for sale';
+  return (d.own ? '' : 'none for sale, similar #' + d.seed + ' ') + (d.state === 'listed' ? 'from ' + fmtMoneyLoc(d.price, 2) : 'last seen at ' + fmtMoneyLoc(d.price, 2) + ' on ' + day);
+}
+
+// The line under an item's name: what the pattern has sold for. The current price is in the
+// CSFloat column when it's the one being used, otherwise it's here too.
 function patternHtml(item) {
   const d = patternPrices.describe(item.pattern, loadPatternPrices()[item.id]);
   if (!d) return '';
-  const day = d.seenAt ? fmtDay(localDateStr(new Date(d.seenAt))) : '';
-  const text = d.state === 'unchecked' ? (item.marketHash ? 'price not checked yet' : 'add a market name to track it')
-    : d.state === 'none' ? 'none for sale on CSFloat'
-    : (d.own ? '' : 'none for sale, similar #' + d.seed + ' ') + (d.state === 'listed' ? 'from ' + fmtMoneyLoc(d.price, 2) + ' on CSFloat' : 'last seen at ' + fmtMoneyLoc(d.price, 2) + ' on ' + day);
-  const used = getPatternPrice(item) != null;
-  return '<small class="pattern" title="Cheapest asking price for this pattern in the same wear.' + (used ? ' Used for profit and totals.' : ' Not used for profit or totals.') + '">Pattern ' + item.pattern.seed + ': ' + text + (used ? ' \u00b7 used for profit' : '') + '</small>';
+  const parts = getPatternPrice(item) != null ? [] : [_patternNow(item, d)];
+  const saved = loadPatternSales()[item.marketHash], h = patternPrices.average(item.pattern, saved);
+  if (h) parts.push((h.own ? '' : 'similar ') + 'sold for ' + fmtMoneyLoc(h.price, 2) + (h.count > 1 ? ' on average, ' + h.count + ' sales' : ', 1 sale') + ' since ' + fmtDay(h.since));
+  else if (saved) parts.push('no sales seen since ' + fmtDay(saved.since));
+  if (!parts.length) parts.push('sales not checked yet');
+  return '<small class="pattern" title="CSFloat sales in the same wear that this app has seen. CSFloat only shows the last 40 sales of a skin, so some are missed while the app is closed.">Pattern ' + item.pattern.seed + ': ' + parts.join(' \u00b7 ') + '</small>';
+}
+
+// The CSFloat column when the pattern price is the one used for profit
+function patternCell(item, normal) {
+  const d = patternPrices.describe(item.pattern, loadPatternPrices()[item.id]);
+  const label = d.state === 'last-seen' ? 'Last seen ' + fmtDay(localDateStr(new Date(d.seenAt))) : 'Pattern ' + d.seed;
+  return '<td class="mono plat-price pat" title="Cheapest ' + (d.own ? 'pattern ' : 'similar pattern, ') + d.seed + ' on CSFloat in the same wear. Used for profit."><div class="plat-cell"><span class="plat-icon">' + PLAT_ICONS.csfloat.icon + '</span><span class="plat-val">' +
+    fmtMoneyLoc(d.price, 2) + '</span></div><small>' + label + '</small>' + (normal != null ? '<small>Normal ' + fmtMoneyLoc(normal, 2) + '</small>' : '') + '</td>';
 }
 
 function patternForm(prefix, item) {
@@ -1968,6 +2007,7 @@ const _patternText = p => p ? [p.seed, ...(p.similar || [])].join(', ') + (p.use
 async function fetchCSFloatLane(item) {
   if (item.type === 'agent') return null;
   try { await updatePatternPrice(item); } catch (e) { console.warn('[Pattern] Failed for ' + item.name + ':', e.message); }
+  try { await updatePatternSales(item); } catch (e) { console.warn('[Pattern] Sales failed for ' + item.name + ':', e.message); }
   try {
     return await fetchCSFloatPrices(item.marketHash, item.name);
   } catch(e) { console.warn('[MultiPrice] CSFloat failed:', e.message); return null; }
@@ -2344,7 +2384,7 @@ function renderPriceColumns(item, p, ago) {
         </div>
       </td>`;
     };
-    return platHtml('csfloat') + platHtml('steam');
+    return (getPatternPrice(item) != null ? patternCell(item, getPlatformPrice(item, 'csfloat')) : platHtml('csfloat')) + platHtml('steam');
   }
 
   // Fallback for items not yet refreshed with platform data
@@ -7717,6 +7757,7 @@ async function exportAllData() {
     steamHistory:    window._store['cs2vault_steam_history'] || null,
     caseSupply:      window._store['cs2vault_case_supply'] || null,
     patternPrices:   window._store['cs2vault_pattern_prices'] || null,
+    patternSales:    window._store['cs2vault_pattern_sales'] || null,
   };
   const json = JSON.stringify(backup, null, 2);
   const filename = `cs2vault-backup-${todayStr()}.json`;
@@ -7754,6 +7795,7 @@ const BACKUP_FIELD_MAP = {
   steamHistory: 'cs2vault_steam_history',
   caseSupply: 'cs2vault_case_supply',
   patternPrices: 'cs2vault_pattern_prices',
+  patternSales: 'cs2vault_pattern_sales',
 };
 const BACKUP_NEVER_DELETE = new Set(['cs2vault_licence', 'cs2vault_licence_state', 'cs2vault_trial_start']);
 
@@ -7813,7 +7855,7 @@ async function clearAllData() {
   // deliberately NOT cleared here — wiping a paid licence on "clear data" would
   // lock a paying customer out of a purchase they made. Use Settings → Remove
   // licence to sign out of Pro on this machine.
-  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply','cs2vault_case_history','cs2vault_pattern_prices'];
+  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply','cs2vault_case_history','cs2vault_pattern_prices','cs2vault_pattern_sales'];
   keys.forEach(k => {
     window._store[k] = null;
     window.cs2vault.store.delete(k);
