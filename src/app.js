@@ -450,16 +450,6 @@ function pruneCaseSupply() {
   if (changed) saveCaseSupply(data);
 }
 
-// Get previous snapshot for a marketHash (most recent entry before today)
-function getPreviousSupplySnapshot(marketHash) {
-  const data = loadCaseSupply();
-  const snaps = (data[marketHash] || []).sort((a, b) => a.ts - b.ts);
-  // Return the snapshot from at least 1 day ago (not current session)
-  const cutoff = Date.now() - (24 * 60 * 60 * 1000);
-  const old = snaps.filter(e => e.ts < cutoff);
-  return old.length ? old[old.length - 1] : null;
-}
-
 // ========================
 // STEAM HISTORICAL PRICE DATA
 // ========================
@@ -570,24 +560,6 @@ async function fetchAllSteamHistory() {
   if (fetched > 0) toast(`Steam history: ${fetched} items fetched`, 'success');
   if (failed > 0) toast(`Steam history: ${failed} failed`, 'info');
   renderTrending();
-}
-
-// Get Steam historical price for an item at a specific number of days ago
-function getSteamHistoricalPrice(marketHash, daysAgo) {
-  const stored = loadSteamHistory();
-  const itemData = stored[marketHash]?.data;
-  if (!itemData || itemData.length === 0) return null;
-
-  const targetTs = Date.now() - (daysAgo * 24 * 60 * 60 * 1000);
-  // Find the closest data point to the target timestamp
-  let closest = null, closestDiff = Infinity;
-  itemData.forEach(p => {
-    const diff = Math.abs(p.ts - targetTs);
-    if (diff < closestDiff) { closestDiff = diff; closest = p; }
-  });
-  // Only return if within 2 days of target
-  if (closest && closestDiff < 2 * 24 * 60 * 60 * 1000) return closest.price;
-  return null;
 }
 
 // Get full Steam history for chart display
@@ -914,7 +886,6 @@ const FEATURES = {
   tradeHistory:    { tier: 'free', label: 'Trade History' },
   pricing:         { tier: 'free', label: 'Live pricing & refresh' },
   watchlist:       { tier: 'free', label: 'Watchlist & alerts' },
-  caseIntel:       { tier: 'free', label: 'Case Intel' },
   analytics:       { tier: 'free', label: 'Analytics' },
   healthReport:    { tier: 'free', label: 'Portfolio health' },
   csvImport:       { tier: 'free', label: 'CSV import' },
@@ -1228,14 +1199,6 @@ function featureUnlocked(key) {
 // Dev/preview toggle (Settings) — flips the whole app between locked/unlocked
 // so both states are visible without any payment system. Phase 4b keeps this as
 // a dev override layered on top of the real licence check.
-function setProOverride(on) {
-  window._storeSet(PRO_OVERRIDE_KEY, on ? 'true' : 'false');
-  // Re-sync every surface that changes between tiers (shared helper).
-  try { setProSurfaces(); } catch (e) {}
-  toast(on ? 'Pro features unlocked (preview override ON)' : 'Pro override OFF — free tier', on ? 'success' : 'info');
-}
-
-// Reflect the override switch state in Settings (called from updateSettingsInfo).
 function syncProUI() {
   const t = document.getElementById('proOverrideToggle');
   if (t) { try { t.checked = window._store[PRO_OVERRIDE_KEY] === 'true'; } catch (e) {} }
@@ -1318,7 +1281,7 @@ function proLockPanel(featureKey) {
 }
 
 // Small inline "PRO" badge for labels/option text.
-function proBadge() { return '<span class="pro-inline-badge">PRO</span>'; }
+
 
 // One-line non-naggy toast pointing at the locked feature (used when a free user
 // interacts with a gated control). Not a popup — uses the existing toast system.
@@ -1998,17 +1961,7 @@ async function fetchAllPlatformPrices(item) {
 // Fetch both platforms, return combined prices object
 async function fetchPrices(item) {
   const multi = await fetchAllPlatformPrices(item);
-  if (!multi) return null;
-  const allLowest = [multi.csfloat?.lowest, multi.steam?.lowest].filter(v => v != null && v > 0);
-  const allLastSold = [multi.csfloat?.lastSold, multi.steam?.lastSold].filter(v => v != null && v > 0);
-  const allAvg = [multi.csfloat?.avg7d].filter(v => v != null && v > 0);
-  return {
-    lowest: allLowest.length ? Math.min(...allLowest) : null,
-    lastSold: allLastSold.length ? Math.min(...allLastSold) : null,
-    avg7d: allAvg.length ? allAvg[0] : null,
-    source: 'multi',
-    platforms: multi,
-  };
+  return multi ? combinePlatformPrices(multi) : null;
 }
 
 function getScopedHoldings() {
@@ -2152,7 +2105,7 @@ function initAutoRefreshTimer() {
   if (_autoRefreshTimer) { clearInterval(_autoRefreshTimer); _autoRefreshTimer = null; }
   const hrs = getAutoRefreshHours();
   if (!hrs || hrs <= 0) return;
-  _autoRefreshTimer = setInterval(() => { runAutoRefresh().catch(e => console.warn('[AutoRefresh]', e)); }, hrs * 60 * 60 * 1000);
+  _autoRefreshTimer = setInterval(() => { runAutoRefresh().then(() => updateCaseData(true)).catch(e => console.warn('[AutoRefresh]', e)); }, hrs * 60 * 60 * 1000);
 }
 
 async function runAutoRefresh() {
@@ -2209,7 +2162,7 @@ function initAutoRefresh() {
   initAutoRefreshTimer();
   // One pass shortly after launch so prices are already warm when you start looking
   if (getAutoRefreshHours() > 0) {
-    setTimeout(() => { runAutoRefresh().catch(e => console.warn('[AutoRefresh]', e)); }, 15000);
+    setTimeout(() => { runAutoRefresh().then(() => updateCaseData(true)).catch(e => console.warn('[AutoRefresh]', e)); }, 15000);
   }
 }
 
@@ -2821,23 +2774,17 @@ function _monthsHeld(acqDate, sellDate) {
   return (s - a) / (365.25 / 12 * 86400000);
 }
 
-// Derive a disposal's effective acquisition date from the matched lots returned by
-// the Phase 2 matcher. Earliest matched real lot date = most conservative for a
-// >12-month "long-term"/exemption test. Returns null if no dated real lot matched
-// (legacy data) so each profile can degrade explicitly.
+// A disposal's acquisition date for the holding-period tests (US, DE, AU). With several
+// purchases it is the latest, so no part counts as held longer than it was. Null when any
+// part has no date (older sales), and each profile then takes the cautious reading.
 function _disposalAcqDate(rc) {
   if (!rc || !Array.isArray(rc.lotMatches)) return null;
   const dates = [];
   rc.lotMatches.forEach(m => {
-    if (m.rule === 'legacy-fallback') return;
-    // UK same-day / B&B matches carry a single `date`; pool/FIFO/specific matches
-    // carry a `dateParts` array of the lots they consumed.
-    if (m.date) dates.push(m.date);
-    if (Array.isArray(m.dateParts)) m.dateParts.forEach(p => { if (p.date) dates.push(p.date); });
+    if (Array.isArray(m.dateParts)) m.dateParts.forEach(p => dates.push(p.date || ''));
+    else dates.push(m.date || '');
   });
-  if (!dates.length) return null;
-  dates.sort();
-  return dates[0]; // earliest matched acquisition date (most conservative for >12mo tests)
+  return dates.length && dates.every(Boolean) ? dates.sort()[dates.length - 1] : null;
 }
 
 const TAX_PROFILES = {
@@ -3067,13 +3014,6 @@ function getActiveTaxProfile() {
 }
 
 // --- Back-compat shims (UK-derived) ---------------------------------------
-// Older code referenced CGT_ALLOWANCE / CGT_RATES and the UK-only tax-year
-// helpers directly. These now delegate to the ACTIVE profile so existing call
-// sites keep working while the engine is jurisdiction-aware.
-const CGT_ALLOWANCE = 3000; // legacy alias (UK). Engine uses profile.allowance.
-const CGT_RATES = { basic: 18, higher: 24 }; // legacy alias (UK).
-
-function getCurrentTaxYear() { return getActiveTaxProfile().taxYearLabel(new Date()); }
 function getTaxYearStart() { return getActiveTaxProfile().taxYearStart(new Date()); }
 
 // Resolve the effective platform for a trade record.
@@ -3095,7 +3035,7 @@ function tradePlatform(t) {
 // 100+ existing read sites keep working untouched.
 //
 // A disposal consumes lots per the active cost-basis method:
-//   - pooling  : UK Section 104 average cost (+ same-day & 30-day B&B matching)
+//   - pooling  : average cost. The UK adds same-day and 30-day matching (_matchUK)
 //   - fifo     : oldest lots first (US default, Germany)
 //   - specific : consume the item's own lots in stored order (current behaviour)
 // The method is a per-jurisdiction setting; UK = pooling, locked for now.
@@ -3285,7 +3225,8 @@ function ensureLots(h) {
 // drain is proportional across lots (the pool has one average anyway); for
 // FIFO/specific the oldest/stored-order lots go first.
 function consumeLotsInPlace(h, qty, method) {
-  if (!Array.isArray(h.lots) || !h.lots.length) return;
+  const used = [];
+  if (!Array.isArray(h.lots) || !h.lots.length) return used;
   let remaining = qty;
   if (method === 'fifo') {
     h.lots = [...h.lots].sort((a, b) => (a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : 0);
@@ -3293,29 +3234,49 @@ function consumeLotsInPlace(h, qty, method) {
   for (const l of h.lots) {
     if (remaining <= 0) break;
     const d = Math.min(l.qty, remaining);
+    if (d > 0) used.push({ qty: d, unitCost: lotPaid(l), date: l.date || '' });
     l.qty -= d; remaining -= d;
   }
   h.lots = h.lots.filter(l => l.qty > 1e-9);
   recalcHoldingFromLots(h);
+  return used;
 }
 
-// Take `qty` sold units out of a holding and return what each of them cost.
+// Take `qty` sold units out of a holding. Returns what each of them cost, and `acq`: the
+// purchases they came from at the price really paid, which is saved on the sale.
 // Pooling: the average, and the units left keep that same average.
 // FIFO/specific: the actual cost of the lots used up.
 // Either way, cost sold + cost left = cost before.
+// RULE: open purchases + every sale's `acq` = everything ever bought. The tax matching
+// needs that, so pooling keeps the real price in `paid` when it writes the average.
 function takeFromHolding(h, qty) {
   const method = getCostBasisMethod();
   const avg = h.buyPrice, costBefore = h.buyPrice * h.qty;
   // Lots that don't add up to the holding's quantity would lose units here, so rebuild them
   if (Math.abs(ensureLots(h).reduce((a, l) => a + l.qty, 0) - h.qty) > 1e-6) { h.lots = null; ensureLots(h); }
-  consumeLotsInPlace(h, qty, method);
-  if (!h.lots.length) { h.qty = 0; return avg; }
+  const acq = consumeLotsInPlace(h, qty, method);
+  if (!h.lots.length) { h.qty = 0; return { buyPrice: avg, acq }; }
   if (method === 'pooling') {
-    h.lots.forEach(l => { l.unitCost = avg; });
+    h.lots.forEach(l => { l.paid = lotPaid(l); l.unitCost = avg; });
     recalcHoldingFromLots(h);
-    return avg;
+    return { buyPrice: avg, acq };
   }
-  return +((costBefore - h.buyPrice * h.qty) / qty).toFixed(6);
+  return { buyPrice: +((costBefore - h.buyPrice * h.qty) / qty).toFixed(6), acq };
+}
+function lotPaid(l) { return l.paid != null ? l.paid : l.unitCost; }
+
+// Share one sale's purchases between several sale lines, in order.
+function splitAcq(acq, quantities) {
+  const left = acq.map(a => ({ ...a }));
+  return quantities.map(q => {
+    const out = [];
+    for (const a of left) {
+      if (q <= 1e-9) break;
+      const d = Math.min(a.qty, q);
+      if (d > 0) { out.push({ ...a, qty: d }); a.qty -= d; q -= d; }
+    }
+    return out;
+  });
 }
 
 // Recompute a holding's derived qty + weighted-average buyPrice from its lots.
@@ -3341,16 +3302,10 @@ function _itemKey(name, type) {
 // Core matcher: given a chronological list of timeline events for ONE item, run
 // the chosen method and annotate each disposal with { costBasis, gain, lotMatches }.
 // events: [{ kind:'buy', date, lots:[...] } | { kind:'sell', date, trade }]  (already sorted)
-function _matchItemTimeline(events, method, opts) {
-  opts = opts || {};
-  const ukRules = !!opts.ukRules; // same-day + 30-day B&B (pooling only, UK)
+function _matchItemTimeline(events, method) {
   // Working pool of lots (clones, so we never mutate stored data)
   let pool = [];
-  // Index buys by date for same-day / B&B matching
   const results = []; // disposal results in event order
-
-  // Pre-extract buys with their dates for forward-looking B&B matching
-  const buyEvents = events.filter(e => e.kind === 'buy');
 
   const consumeFromPool = (qtyNeeded) => {
     // Consume by method from the current pool. Returns total cost consumed and the
@@ -3365,12 +3320,13 @@ function _matchItemTimeline(events, method, opts) {
       const avg = poolQty > 0 ? poolCost / poolQty : 0;
       const take = Math.min(remaining, poolQty);
       cost = take * avg;
-      // Drain the pool proportionally (record each lot's date as we drain it)
+      // Oldest units go first for the dates, and what is left stays at the average
+      pool.forEach(l => { l.unitCost = avg; });
       let drain = take;
       for (const l of pool) {
         if (drain <= 0) break;
         const d = Math.min(l.qty, drain);
-        if (d > 0 && l.date) dateParts.push({ qty: d, date: l.date });
+        if (d > 0) dateParts.push({ qty: d, date: l.date });
         l.qty -= d; drain -= d;
       }
       pool = pool.filter(l => l.qty > 1e-9);
@@ -3379,7 +3335,7 @@ function _matchItemTimeline(events, method, opts) {
       for (const l of pool) {
         if (remaining <= 0) break;
         const d = Math.min(l.qty, remaining);
-        if (d > 0 && l.date) dateParts.push({ qty: d, date: l.date });
+        if (d > 0) dateParts.push({ qty: d, date: l.date });
         cost += d * l.unitCost; l.qty -= d; remaining -= d;
       }
       pool = pool.filter(l => l.qty > 1e-9);
@@ -3387,7 +3343,7 @@ function _matchItemTimeline(events, method, opts) {
       for (const l of pool) {
         if (remaining <= 0) break;
         const d = Math.min(l.qty, remaining);
-        if (d > 0 && l.date) dateParts.push({ qty: d, date: l.date });
+        if (d > 0) dateParts.push({ qty: d, date: l.date });
         cost += d * l.unitCost; l.qty -= d; remaining -= d;
       }
       pool = pool.filter(l => l.qty > 1e-9);
@@ -3397,64 +3353,20 @@ function _matchItemTimeline(events, method, opts) {
 
   for (const ev of events) {
     if (ev.kind === 'buy') {
-      // Clone lots into the pool, tagging each with its acquisition date so the
-      // UK same-day / bed-and-breakfast rules can pull specific dated lots out
-      // ahead of the Section 104 pool.
+      // Clone lots into the pool, each with its acquisition date
       ev.lots.forEach(l => pool.push({ qty: l.qty, unitCost: l.unitCost, date: l.date || '' }));
       continue;
     }
     // sell
     const t = ev.trade;
-    const sellDate = t.sellDate || ev.date || '';
     const qty = t.qty;
     let matchedCost = 0, matchedQty = 0;
     const lotMatches = [];
 
-    if (method === 'pooling' && ukRules) {
-      let need = qty;
-      // (1) SAME-DAY: lots in the pool acquired on the exact disposal date.
-      const takeFromPoolDated = (predicate, ruleLabel, sortFn) => {
-        let candidates = pool.filter(predicate);
-        if (sortFn) candidates = candidates.sort(sortFn);
-        for (const l of candidates) {
-          if (need <= 0) break;
-          const take = Math.min(l.qty, need);
-          if (take > 0) {
-            matchedCost += take * l.unitCost; matchedQty += take; need -= take;
-            l.qty -= take;
-            lotMatches.push({ qty: take, unitCost: +l.unitCost.toFixed(6), rule: ruleLabel, date: l.date });
-          }
-        }
-        pool = pool.filter(l => l.qty > 1e-9);
-      };
-
-      if (sellDate) {
-        // (1) same-day acquisitions
-        takeFromPoolDated(l => l.date === sellDate, 'same-day', null);
-        // (2) 30-day bed & breakfast — acquisitions AFTER the disposal, within 30 days, earliest first
-        if (need > 0) {
-          const dSell = new Date(sellDate);
-          takeFromPoolDated(
-            l => l.date && new Date(l.date) > dSell && (new Date(l.date) - dSell) <= 30 * 86400000,
-            'bed-and-breakfast',
-            (a, b) => new Date(a.date) - new Date(b.date)
-          );
-        }
-      }
-      // (3) remainder from the Section 104 pool (everything still in the pool)
-      if (need > 0) {
-        const r = consumeFromPool(need);
-        const got = need - r.shortfall;
-        matchedCost += r.cost; matchedQty += got;
-        if (got > 0) lotMatches.push({ qty: got, unitCost: +(r.cost / got).toFixed(6), rule: 'section-104', dateParts: r.dateParts });
-        need = r.shortfall;
-      }
-    } else {
-      const r = consumeFromPool(qty);
-      matchedCost = r.cost;
-      matchedQty = qty - r.shortfall;
-      if (matchedQty > 0) lotMatches.push({ qty: matchedQty, unitCost: +(matchedCost / matchedQty).toFixed(6), rule: method, dateParts: r.dateParts });
-    }
+    const r = consumeFromPool(qty);
+    matchedCost = r.cost;
+    matchedQty = qty - r.shortfall;
+    if (matchedQty > 0) lotMatches.push({ qty: matchedQty, unitCost: +(matchedCost / matchedQty).toFixed(6), rule: method, dateParts: r.dateParts });
 
     // Fallback: if we couldn't match all qty from lots (e.g. legacy data with
     // sells but no recorded buys), back-fill the shortfall at the trade's stored
@@ -3467,12 +3379,66 @@ function _matchItemTimeline(events, method, opts) {
       lotMatches.push({ qty: short, unitCost: +(+fallbackUnit).toFixed(6), rule: 'legacy-fallback' });
     }
 
-    const gross = (t.gross != null) ? t.gross : t.sellPrice * t.qty;
-    const fee = (t.feeAmount != null) ? t.feeAmount : gross * (t.feePercent / 100);
-    const gain = gross - fee - matchedCost;
-    results.push({ id: t.id, costBasis: +matchedCost.toFixed(6), gain: +gain.toFixed(6), lotMatches: lotMatches });
+    results.push(_disposalResult(t, matchedCost, lotMatches));
   }
   return results;
+}
+function _disposalResult(t, cost, lotMatches) {
+  const gross = (t.gross != null) ? t.gross : t.sellPrice * t.qty;
+  const fee = (t.feeAmount != null) ? t.feeAmount : gross * (t.feePercent / 100);
+  return { id: t.id, costBasis: +cost.toFixed(6), gain: +(gross - fee - cost).toFixed(6), lotMatches };
+}
+
+// UK share matching (TCGA 1992 s.104 to s.106A) for ONE item. Each sale is matched with:
+//   1. purchases on the same day
+//   2. purchases in the 30 days AFTER it, earliest sale and earliest purchase first
+//   3. the average cost of everything else held at that point
+// buys:  [{ qty, unitCost, date }] every purchase at the price really paid
+// sells: [trade]. Sales saved before v3.22.0 have no `acq`, so what they came from is
+// not known: those keep the cost saved at the time unless rule 1 or 2 finds a match.
+function _matchUK(buys, sells) {
+  const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+  const dayNo = d => Date.parse(d + 'T00:00:00Z') / 86400000;
+  const lots = buys.map(b => ({ qty: b.qty, unitCost: b.unitCost, date: isDay(b.date) ? b.date : '', tradeId: b.tradeId }))
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const rows = sells.map((t, i) => ({ t, i, date: isDay(t.sellDate) ? t.sellDate : '', need: t.qty, cost: 0, matches: [] }))
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i);
+  // An undated play skin only ever counts towards its own sale
+  const isOwn = t => Array.isArray(t.acq) && t.acq.some(a => a.own);
+  const take = (row, lot, rule) => {
+    const q = Math.min(row.need, lot.qty);
+    if (q <= 1e-9) return;
+    row.need -= q; lot.qty -= q; row.cost += q * lot.unitCost;
+    row.matches.push({ qty: q, unitCost: +lot.unitCost.toFixed(6), rule, date: lot.date });
+  };
+  // Same-day matches for every sale come before any 30-day match
+  rows.forEach(r => { if (r.date) lots.forEach(l => { if (l.date === r.date) take(r, l, 'same-day'); }); });
+  rows.forEach(r => { if (r.date) lots.forEach(l => {
+    const gap = l.date ? dayNo(l.date) - dayNo(r.date) : 0;
+    if (gap > 0 && gap <= 30) take(r, l, 'bed-and-breakfast');
+  }); });
+
+  let poolQty = 0, poolCost = 0, next = 0;
+  const pool = (q, c) => { poolQty += q; poolCost += c; };
+  rows.forEach(r => {
+    for (; next < lots.length && lots[next].date <= r.date; next++) { pool(lots[next].qty, lots[next].qty * lots[next].unitCost); lots[next].qty = 0; }
+    if (!Array.isArray(r.t.acq) || isOwn(r.t)) {
+      const own = r.t.buyPrice != null ? r.t.buyPrice : 0;
+      if (r.need > 1e-9) { r.cost += r.need * own; r.matches.push({ qty: r.need, unitCost: own, rule: 'as-recorded' }); }
+      pool(r.t.qty - r.need, (r.t.qty - r.need) * own);   // units a rebuy was matched to instead are still held
+      r.need = 0;
+      return;
+    }
+    if (r.need > 1e-9 && poolQty > 1e-9) {
+      const q = Math.min(r.need, poolQty), avg = poolCost / poolQty;
+      r.need -= q; r.cost += q * avg; pool(-q, -q * avg);
+      r.matches.push({ qty: q, unitCost: +avg.toFixed(6), rule: 'section-104' });
+    }
+    // Dates typed in the wrong order: the sale came before its own purchase
+    if (r.need > 1e-9) lots.forEach(l => { if (l.tradeId === r.t.id) take(r, l, 'as-recorded'); });
+    if (r.need > 1e-9) { const own = r.t.buyPrice || 0; r.cost += r.need * own; r.matches.push({ qty: r.need, unitCost: own, rule: 'as-recorded' }); r.need = 0; }
+  });
+  return rows.map(r => _disposalResult(r.t, r.cost, r.matches));
 }
 
 // Recompute cost basis + gain for every disposal in history, using the active
@@ -3485,34 +3451,30 @@ function recomputeCGTGains(method) {
   const ukRules = (jurisdiction === 'UK' && method === 'pooling');
   const out = {};
 
-  // Build per-item timelines. The pool of buys must represent everything ever
-  // ACQUIRED for the item, because a historical disposal consumed lots that may
-  // since have been (partly) sold off. We therefore seed the pool from:
-  //   (a) the lots still open on the current holding (remaining qty), AND
-  //   (b) an "add-back" of quantities already disposed in history, valued at the
-  //       trade's stored buyPrice (grandfathered cost), dated at the sell date.
-  // Sells then replay chronologically against that reconstructed pool.
-  const buysByKey = {};   // key -> [{qty, unitCost, date}]
+  // Everything ever bought = what is still held + what each sale used up (its `acq`).
+  // Older sales have no `acq`, so they add back their quantity at the saved cost.
+  const buysByKey = {};   // key -> [{qty, unitCost, date, eventDate}]
   const sellsByKey = {};  // key -> [trade]
+  const bought = (key, b) => (buysByKey[key] = buysByKey[key] || []).push(b);
 
   (Array.isArray(holdings) ? holdings : []).forEach(h => {
     const lots = ensureLots(h);
     const key = _itemKey(h.name, h.type);
-    (buysByKey[key] = buysByKey[key] || []);
-    lots.forEach(l => buysByKey[key].push({ qty: l.qty, unitCost: l.unitCost, date: l.date || '' }));
+    lots.forEach(l => bought(key, { qty: l.qty, unitCost: lotPaid(l), date: l.date || '' }));
+  });
+  // Play skins are the same asset to HMRC, so buying one back there counts too. Ones with
+  // no purchase date are left out: whether they were held at the time isn't known.
+  if (ukRules) (Array.isArray(skins) ? skins : []).forEach(s => {
+    if (!s.buyDate) return;
+    bought(_itemKey(s.name, s.type || 'skin'), { qty: Number(s.qty) || 1, unitCost: s.buyPrice || 0, date: s.buyDate });
   });
 
   (Array.isArray(tradeHistory) ? tradeHistory : []).forEach(t => {
     const key = _itemKey(t.name, t.type);
     (sellsByKey[key] = sellsByKey[key] || []).push(t);
-    // Add back the disposed qty as an acquisition lot at the trade's stored cost,
-    // dated just BEFORE the sell so it's available when the sell replays.
-    (buysByKey[key] = buysByKey[key] || []).push({
-      qty: t.qty,
-      unitCost: (t.buyPrice != null ? t.buyPrice : 0),
-      date: t.sellDate || '',
-      _addBack: true,
-    });
+    if (Array.isArray(t.acq) && !(ukRules && t.acq.some(a => a.own))) t.acq.forEach(a => bought(key, { qty: a.qty, unitCost: a.unitCost, date: a.date || '', tradeId: t.id,
+      eventDate: t.sellDate && a.date > t.sellDate ? t.sellDate : a.date }));
+    else if (!ukRules) bought(key, { qty: t.qty, unitCost: (t.buyPrice != null ? t.buyPrice : 0), date: '', eventDate: t.sellDate || '' });
   });
 
   const allKeys = new Set([...Object.keys(buysByKey), ...Object.keys(sellsByKey)]);
@@ -3521,11 +3483,12 @@ function recomputeCGTGains(method) {
     const sells = (sellsByKey[key] || []);
     if (!sells.length) return; // nothing to recompute for this item
 
-    // Compose timeline events: buys first (so a same-dated buy precedes its sell),
-    // then sells. Add-back buys are dated at the sell date and must land before
-    // the matching sell — the stable sort (buy before sell on equal date) handles it.
+    const save = res => res.forEach(r => { if (r.id) out[r.id] = { costBasis: r.costBasis, gain: r.gain, method, lotMatches: r.lotMatches }; });
+    if (ukRules) { save(_matchUK(buys, sells)); return; }
+
+    // Timeline: buys before sells on the same date
     const events = [];
-    buys.forEach(b => events.push({ kind: 'buy', date: b.date || '', lots: [{ qty: b.qty, unitCost: b.unitCost, date: b.date || '' }] }));
+    buys.forEach(b => events.push({ kind: 'buy', date: (b.eventDate != null ? b.eventDate : b.date) || '', lots: [{ qty: b.qty, unitCost: b.unitCost, date: b.date || '' }] }));
     sells.forEach(t => events.push({ kind: 'sell', date: t.sellDate || '', trade: t }));
     events.sort((a, b) => {
       const da = a.date || '', db = b.date || '';
@@ -3535,8 +3498,7 @@ function recomputeCGTGains(method) {
       return rank(a) - rank(b);
     });
 
-    const res = _matchItemTimeline(events, method, { ukRules });
-    res.forEach(r => { if (r.id) out[r.id] = { costBasis: r.costBasis, gain: r.gain, method, lotMatches: r.lotMatches }; });
+    save(_matchItemTimeline(events, method));
   });
 
   return out;
@@ -3553,7 +3515,8 @@ function _enrichDisposal(t, gainMap, profile) {
   const gain = rc ? rc.gain : (gross - fee - costBasis);
   const acqDate = _disposalAcqDate(rc);
   const cls = profile.classifyGain({ acqDate, sellDate: t.sellDate, gain });
-  return { trade: t, gross, fee, netRealised, costBasis, gain, acqDate, classification: cls };
+  const rebuy = rc && rc.lotMatches.find(m => m.rule === 'bed-and-breakfast');
+  return { trade: t, gross, fee, netRealised, costBasis, gain, acqDate, rebuyDate: rebuy ? rebuy.date : null, classification: cls };
 }
 
 // Tax year helpers. A year is identified by its first day, 'YYYY-MM-DD'. Dates are read
@@ -3752,6 +3715,7 @@ async function renderCGTSummary() {
   // US short/long breakdown + DE exempt count for the footer chips.
   const usBreakdown = (profile.code === 'US');
   const flagged = cgt.flaggedCount || 0;
+  const rebuys = cgt.disposals.filter(d => d.rebuyDate);
   const exemptCount = cgt.exemptCount || 0;
 
   const allowanceCardLabel = profile.code === 'DE' ? 'Freigrenze'
@@ -3830,6 +3794,7 @@ async function renderCGTSummary() {
       ${!cgt.rulesKnown ? '<div style="color:var(--accent);">' + _oldYearNote(profile) + '</div>' : ''}
       ${usBreakdown ? '<div>' + _usBucketChips(cgt, f) + '</div>' : ''}
       ${exemptCount > 0 ? `<div style="color:var(--green);">${exemptCount} disposal${exemptCount !== 1 ? 's' : ''} exempt (held over 1 year)</div>` : ''}
+      ${rebuys.length ? `<div style="color:var(--accent);">Bought back within 30 days, so HMRC uses the new purchase as the cost: ${rebuys.map(d => escHtml(d.trade.name) + ' (sold ' + fmtDay(d.trade.sellDate) + ', bought ' + fmtDay(d.rebuyDate) + ')').join('; ')}</div>` : ''}
       ${flagged > 0 ? `<div style="color:var(--accent);">${flagged} disposal${flagged !== 1 ? 's' : ''} with no purchase date (treated conservatively)</div>` : ''}
       ${fxIncomplete ? `<div style="color:var(--accent);">Some exchange rates are unavailable, so totals may be incomplete</div>` : ''}
       <details><summary>How this is worked out</summary>
@@ -4021,6 +3986,7 @@ async function exportCGTReport() {
   const header = ['Date', 'Item', 'Type', 'Qty', 'Platform',
     `Cost Basis (${cs})`, `Gross Proceeds (${cs})`, 'Platform Fee %', `Fee Amount (${cs})`, `Net Realised (${cs})`, `Gain/Loss (${cs})`];
   if (showHP) header.push('Acq. Date', 'Holding', 'Classification');
+  if (isUK) header.push('Bought Back Within 30 Days');
   rows.push(header.join(','));
 
   // Report the CHOSEN-position disposals (profile disposal definition applied).
@@ -4040,6 +4006,7 @@ async function exportCGTReport() {
       const held = _monthsHeld(d.acqDate, t.sellDate);
       line.push(d.acqDate || 'unknown', held != null ? held.toFixed(1) + 'mo' : 'unknown', `"${d.classification.label || d.classification.bucket}"`);
     }
+    if (isUK) line.push(d.rebuyDate || '');
     rows.push(line.join(','));
   });
 
@@ -4091,8 +4058,9 @@ function closeCashOutCalc() {
 function updateCashOutCalc() {
   const steamSell = parseFloat(document.getElementById('coSteamSellPrice').value) || 0;
   const csfloatSell = parseFloat(document.getElementById('coCsfloatSellPrice').value) || 0;
-  const csfloatFee = parseFloat(document.getElementById('coCsfloatFee').value) || 2;
-  const withdrawFee = parseFloat(document.getElementById('coWithdrawFee').value) || 2;
+  const feeOr2 = id => { const v = parseFloat(document.getElementById(id).value); return v >= 0 && v < 100 ? v : 2; };   // 0% is a real fee
+  const csfloatFee = feeOr2('coCsfloatFee');
+  const withdrawFee = feeOr2('coWithdrawFee');
   const showCgt = document.getElementById('coCgtToggle').checked;
 
   document.getElementById('coCgtBand').style.display = showCgt ? '' : 'none';
@@ -4515,6 +4483,7 @@ function renderAnalytics() {
   ).join('') || '<tr><td colspan="3" class="soft">No sales yet</td></tr>';
   foldRows('analyticsMontly', 'months');
   renderTrending();
+  renderCaseTable();
   renderAllocationChart();
 }
 
@@ -5178,7 +5147,7 @@ function updateSellCalc() {
 }
 async function confirmSell() {
   const id = document.getElementById('sellItemId').value;
-  const item = holdings.find(h => h.id === id);
+  let item = holdings.find(h => h.id === id);
   if (!item) return;
   const qty = parseInt(document.getElementById('sellQty').value) || 1;
   const sellPriceEntered = parseFloat(document.getElementById('sellPrice').value);
@@ -5190,13 +5159,15 @@ async function confirmSell() {
   if (!sellDate) { toast('Enter the date sold', 'error'); return; }   // undated sales can't go in a tax year
   const fx = await resolveSellFx(sellDate);
   if (!fx) return;
+  item = holdings.find(h => h.id === id);   // stock may have changed while the rate loaded
+  if (!item || qty > item.qty) { toast('No longer that many in Holdings', 'error'); return; }
   const sellPrice = +(sellPriceEntered * fx.fxRate).toFixed(6); // base GBP
   const _gross = sellPrice * qty;
   const _netRealised = sellNet * fx.fxRate;
   const _feeAmount = _gross - _netRealised;
   const feePercent = _currentSellPlatform === 'steam' ? +(_feeAmount / _gross * 100).toFixed(4) : _sellFeePercent;
-  const buyPrice = takeFromHolding(item, qty);
-  tradeHistory.push({ id: uid(), name: item.name, type: item.type, qty, buyPrice, sellPrice, sellDate, feePercent, platform: _currentSellPlatform, gross: _gross, feeAmount: _feeAmount, netRealised: _netRealised, origCurrency: fx.ccy, origAmount: sellPriceEntered, fxRate: fx.fxRate, bridge: !!item.steamFunded });
+  const { buyPrice, acq } = takeFromHolding(item, qty);
+  tradeHistory.push({ id: uid(), name: item.name, type: item.type, qty, buyPrice, acq, sellPrice, sellDate, feePercent, platform: _currentSellPlatform, gross: _gross, feeAmount: _feeAmount, netRealised: _netRealised, origCurrency: fx.ccy, origAmount: sellPriceEntered, fxRate: fx.fxRate, bridge: !!item.steamFunded });
   saveHistory(tradeHistory);
   if (item.qty <= 0) holdings = holdings.filter(h => h.id !== id);
   saveData(holdings); renderHoldings(); renderHistory(); updateStats(); closeModal('sellModal');
@@ -5429,12 +5400,13 @@ async function confirmSold() {
     return;
   }
 
-  const buyPrice = takeFromHolding(item, plan.qty);
+  const { buyPrice, acq } = takeFromHolding(item, plan.qty);
+  const acqs = splitAcq(acq, plan.lines.map(s => s.qty));
 
   tradeHistory = loadHistory();
-  plan.lines.forEach(s => {
+  plan.lines.forEach((s, i) => {
     const gross = s.gross * rate, feeAmount = s.fee * rate;
-    tradeHistory.push({ id: uid(), name: item.name, type: item.type, qty: s.qty, buyPrice, sellPrice: +(s.price * rate).toFixed(6), sellDate,
+    tradeHistory.push({ id: uid(), name: item.name, type: item.type, qty: s.qty, buyPrice, acq: acqs[i], sellPrice: +(s.price * rate).toFixed(6), sellDate,
       feePercent: +(s.fee / s.gross * 100).toFixed(4), platform: l.platform, gross, feeAmount, netRealised: s.net * rate,
       origCurrency: ccy, origAmount: s.price, fxRate: rate, bridge: !!item.steamFunded });
   });
@@ -6658,6 +6630,7 @@ function openAddSkinModal() {
   document.getElementById('skinBuyPrice').value = '';
   const scc = document.getElementById('skinBuyCcy');
   if (scc) scc.value = getDisplayCurrency();
+  document.getElementById('skinBuyDate').value = todayStr();
   openEntryWindow('skin', false, 'Add to Play Skins');
 }
 
@@ -6678,6 +6651,7 @@ function openEditSkinModal(id) {
     if (scc2) scc2.value = 'GBP';
   }
   document.getElementById('skinMarketHash').value = skin.marketHash || '';
+  document.getElementById('skinBuyDate').value = skin.buyDate || '';
   openEntryWindow('skin', true);
 }
 
@@ -6688,15 +6662,19 @@ async function saveSkin() {
   if (!validQty('skinQty')) return;
   if (!name || isNaN(buyPriceEntered) || buyPriceEntered <= 0) { toast('Fill in Name and Buy Price', 'error'); return; }
   const ccy = (document.getElementById('skinBuyCcy') || {}).value || 'GBP';
-  const fx = await toBaseGBP(buyPriceEntered, ccy, todayStr());
+  const editId = document.getElementById('skinEditId').value;
+  const buyDate = document.getElementById('skinBuyDate').value;
+  // Same price, currency and date: keep the rate it was bought at, not today's
+  const was = skins.find(s => s.id === editId);
+  const costSame = was && was.fxRate && (was.origCurrency || 'GBP') === ccy && Number(was.origAmount) === buyPriceEntered && (was.buyDate || '') === buyDate;
+  const fx = costSame ? { base: was.buyPrice, fxRate: was.fxRate } : await toBaseGBP(buyPriceEntered, ccy, buyDate || todayStr());
   if (!fx) { toast('FX rate unavailable for ' + ccy + ' — skin not saved', 'error'); return; }
   const obj = {
     name, type: document.getElementById('skinType').value,
     qty: parseInt(document.getElementById('skinQty').value) || 1,
     buyPrice: +fx.base.toFixed(6), origCurrency: ccy, origAmount: buyPriceEntered, fxRate: fx.fxRate,
-    marketHash
+    buyDate, marketHash
   };
-  const editId = document.getElementById('skinEditId').value;
   // Re-read storage to stay safe against a concurrent price refresh.
   const live = loadSkins() || skins;
   if (editId) {
@@ -6748,7 +6726,13 @@ function openSellSkinModal(id) {
 
 // Override confirmSell to handle both holdings and skins
 const _originalConfirmSell = confirmSell;
+let _selling = false;   // a second click while the exchange rate loads must not record the sale twice
 confirmSell = async function() {
+  if (_selling) return;
+  _selling = true;
+  try { await _confirmAnySell(); } finally { _selling = false; }
+};
+async function _confirmAnySell() {
   const rawId = document.getElementById('sellItemId').value;
   if (rawId.startsWith('skin:')) {
     const skinId = rawId.replace('skin:', '');
@@ -6770,7 +6754,7 @@ confirmSell = async function() {
     const _netRealised = sellNet * fx.fxRate;
     const _feeAmount = _gross - _netRealised;
     const feePercent = _currentSellPlatform === 'steam' ? +(_feeAmount / _gross * 100).toFixed(4) : _sellFeePercent;
-    tradeHistory.push({ id: uid(), name: skin.name, type: skin.type || 'skin', qty, buyPrice: _buyPrice, sellPrice, sellDate, feePercent, platform: _currentSellPlatform, gross: _gross, feeAmount: _feeAmount, netRealised: _netRealised, origCurrency: fx.ccy, origAmount: sellPriceEntered, fxRate: fx.fxRate, bridge: !!skin.steamFunded });
+    tradeHistory.push({ id: uid(), name: skin.name, type: skin.type || 'skin', qty, buyPrice: _buyPrice, acq: [{ qty, unitCost: _buyPrice, date: skin.buyDate || '', own: !skin.buyDate }], sellPrice, sellDate, feePercent, platform: _currentSellPlatform, gross: _gross, feeAmount: _feeAmount, netRealised: _netRealised, origCurrency: fx.ccy, origAmount: sellPriceEntered, fxRate: fx.fxRate, bridge: !!skin.steamFunded });
     saveHistory(tradeHistory);
     // Atomic update: re-read the canonical array from storage, mutate, write back.
     // Prevents a concurrent price-refresh loop from re-persisting a stale array
@@ -6787,9 +6771,9 @@ confirmSell = async function() {
     const net = _netRealised - (_buyPrice * qty);
     toast(`Sold! Net: ${net >= 0 ? '+' : ''}${fmtGBP(net, 2)}`, net >= 0 ? 'success' : 'info');
   } else {
-    _originalConfirmSell();
+    await _originalConfirmSell();
   }
-};
+}
 // ========================
 let heatmapVisible = false;
 let lastPriceSnapshot = {};
@@ -6857,18 +6841,6 @@ function saveWatchItem() {
 
 function deleteWatchItem(id) {
   saveWatchlist(loadWatchlist().filter(w => w.id !== id));
-  renderWatchlist();
-}
-
-async function refreshWatchlistPrices() {
-  const list = loadWatchlist();
-  for (const item of list) {
-    if (!item.marketHash) continue;
-    const prices = await fetchCSFloatPrices(item.marketHash, item.name);
-    if (prices) item.prices = { ...prices, fetchedAt: Date.now() };
-    await sleep(3000);
-  }
-  saveWatchlist(list);
   renderWatchlist();
 }
 
@@ -7001,29 +6973,28 @@ function exportMonthlyPDF() {
   </div>
   <table><thead><tr><th>Month</th><th>Trades</th><th>Gross Revenue</th><th>Fees</th><th>Net Profit</th></tr></thead><tbody>${rows}</tbody></table>
   </body></html>`;
-  // In Electron, open PDF as a new window via data URL
-  const blob = new Blob([html], {type: 'text/html'});
-  const url  = URL.createObjectURL(blob);
-  const pdfWin = window.open(url, '_blank', 'width=900,height=700,scrollbars=yes');
-  if (pdfWin) setTimeout(() => { pdfWin.print(); URL.revokeObjectURL(url); }, 600);
-  else { toast('Could not open print window', 'error'); }
+  // Printed from a hidden frame. The app blocks new windows, so window.open can't be used.
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
+  frame.srcdoc = html;
+  frame.onload = () => {
+    frame.contentWindow.onafterprint = () => setTimeout(() => frame.remove(), 500);
+    frame.contentWindow.print();
+  };
+  document.body.appendChild(frame);
 }
 
 // ========================
 // TABS, FILTER, SORT, EXPORT
 // ========================
 
-// ======================== CASE INTELLIGENCE ENGINE ========================
-// v2.5.0: score rebuilt on signals the app actually measures (supply snapshots,
-// own price log, factual discontinuation dates). Hardcoded ATLs and estimated
-// unbox-rate tables removed — they were static guesses, not live data.
-
+// ---- Case data table (on Analytics; was the Case Intel tab until v3.22.0) ----
 // Drop-pool status per case (v2.8.0) — hardcoded, verified June 2026.
 // Valve removed the Rare Drop Pool entirely on 17 Dec 2025: every former
 // rare-pool case no longer drops AT ALL — supply is permanently capped.
 // 'armory' = still purchasable in-game via Armory Stars (supply still growing).
 // 'rare' kept as a supported status in case Valve ever reinstates the pool.
-const CASE_INTEL_DATA = {
+const CASE_DATA = {
   'Clutch Case':               { released:'2018-02-15', discontinued:'2018-11-08', pool:'discontinued' },
   'Prisma Case':               { released:'2019-03-14', discontinued:'2019-11-18', pool:'discontinued' },
   'Prisma 2 Case':             { released:'2020-03-31', discontinued:'2020-09-23', pool:'discontinued' },
@@ -7056,77 +7027,11 @@ function casePool(meta) {
   return meta.pool || (meta.discontinued ? 'discontinued' : 'active');
 }
 
-let ciData = null;
-let ciRunning = false;
-
-// Lowest price seen in this app's own price log over the trailing window.
-// Returns null until there's enough history (3+ points spanning 14+ days).
-function getTrailingLow(itemId, days) {
-  const log = loadPriceLog();
-  const cutoff = Date.now() - (days * 24 * 60 * 60 * 1000);
-  const entries = log.filter(e => e.id === itemId && e.ts > cutoff && e.best != null).sort((a, b) => a.ts - b.ts);
-  if (entries.length < 3) return null;
-  const spanDays = (entries[entries.length - 1].ts - entries[0].ts) / (24 * 60 * 60 * 1000);
-  if (spanDays < 14) return null;
-  return Math.min.apply(null, entries.map(e => e.best));
-}
-
-function getPriceMomentum(itemId, days) {
-  const log = loadPriceLog();
-  const now = Date.now();
-  const cutoff = now - (days * 24 * 60 * 60 * 1000);
-  const halfCutoff = now - ((days / 2) * 24 * 60 * 60 * 1000);
-
-  const entries = log.filter(e => e.id === itemId && e.ts > cutoff && e.best != null).sort((a, b) => a.ts - b.ts);
-  if (entries.length < 2) return null;
-
-  // Use earliest entry in the window as the start price
-  const startPrice = entries[0].best;
-  const endPrice = entries[entries.length - 1].best;
-  if (!startPrice || !endPrice) return null;
-
-  return ((endPrice - startPrice) / startPrice) * 100;
-}
-
 function getMonthsDiscontinued(discontinuedStr) {
   if (!discontinuedStr) return 0;
   const disc = new Date(discontinuedStr);
   const now = new Date();
   return Math.max(0, (now.getFullYear() - disc.getFullYear()) * 12 + (now.getMonth() - disc.getMonth()));
-}
-
-function getGrade(score) {
-  if (score >= 85) return 'S';
-  if (score >= 72) return 'A';
-  if (score >= 58) return 'B';
-  if (score >= 44) return 'C';
-  if (score >= 30) return 'D';
-  return 'F';
-}
-
-function getGradeClass(grade) {
-  return { S:'grade-s', A:'grade-a', B:'grade-b', C:'grade-c', D:'grade-d', F:'grade-f' }[grade] || 'grade-f';
-}
-
-function scoreColor(score) {
-  if (score >= 80) return '#22c55e';
-  if (score >= 65) return '#38bdf8';
-  if (score >= 48) return '#fbbf24';
-  if (score >= 35) return '#f97316';
-  return '#ef4444';
-}
-
-function buildRingPath(score) {
-  const r = 20, cx = 26, cy = 26;
-  const circumference = 2 * Math.PI * r;
-  const progress = (score / 100) * circumference;
-  const color = scoreColor(score);
-  return `<svg width="52" height="52" viewBox="0 0 52 52">
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="4"/>
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="4"
-      stroke-dasharray="${progress} ${circumference}" stroke-linecap="round"
-      style="filter:drop-shadow(0 0 4px ${color}88)"/>
-  </svg>`;
 }
 
 // Steam's market search. The old /market/search/render/ address was removed when
@@ -7149,11 +7054,18 @@ async function steamSearchRequest(query, count) {
   }
 }
 
-async function fetchSteamListings(marketHashName) {
-  if (!marketHashName) return null;
-  const found = (await steamSearchRequest(marketHashName, 10)).results;
-  const hit = (found || []).find(function(r) { return r.strHash === marketHashName; });
-  return hit ? { listings: hit.cSellOrders || 0 } : null;
+// Steam's data for one market item, from the addresses its own item pages use since the
+// Nov 2026 rebuild. Returns { status, data }, with data null if Steam didn't answer.
+async function steamItemData(path, marketHash) {
+  const url = 'https://steamcommunity.com/market/' + path + '&qp=' + encodeURIComponent(JSON.stringify([730, marketHash]));
+  try {
+    const res = await window.cs2vault.fetch(url, { 'Accept': 'application/json', 'Accept-Encoding': 'identity' });
+    if (res.status !== 200) { console.warn('[SteamItem] HTTP ' + res.status + ' for ' + marketHash); return { status: res.status, data: null }; }
+    return { status: 200, data: JSON.parse(res.body).data || null };
+  } catch (e) {
+    console.warn('[SteamItem] Failed for ' + marketHash + ':', e.message);
+    return { status: 0, data: null };
+  }
 }
 
 // ============ STEAM MARKET AUTOCOMPLETE (v2.6.0) ============
@@ -7352,393 +7264,134 @@ function initSteamAutocomplete() {
   attachSteamAutocomplete('skinMarketHash', { nameInputId: 'skinName', hashInputId: 'skinMarketHash', typeSelectId: 'skinType', mode: 'playskin', onSelect: onPicked('skin') });
 }
 
-async function runCaseIntelligence() {
-  if (ciRunning) return;
-  ciRunning = true;
+// Daily Steam prices for the cases held: { marketHash: { at, days: [['2026-12-31', 0.37], ...] } }.
+// In whatever currency Steam used, because only percentages are taken from them.
+// RULE: for this table only. The other charts and all values use the app's own prices.
+const CASE_HISTORY_KEY = 'cs2vault_case_history';
+const CASE_DATA_TTL_MS = 6 * 3600000;
+const CASE_HISTORY_DAYS = 100;
+function loadCaseHistory() { try { return JSON.parse(window._store[CASE_HISTORY_KEY]) || {}; } catch { return {}; } }
 
-  document.getElementById('ciEmpty').style.display = 'none';
-  document.getElementById('ciResults').style.display = 'none';
-  document.getElementById('ciLoading').style.display = 'block';
-  document.getElementById('ciRefreshBtn').disabled = true;
-  document.getElementById('ciRefreshBtn').textContent = 'Scoring...';
-
-  const cases = holdings.filter(h => h.type === 'case');
-  const results = [];
-  const total = cases.length;
-  let done = 0;
-
-  for (const c of cases) {
-    document.getElementById('ciLoadingText').textContent =
-      `Getting Steam data for ${c.name} (${done+1} of ${total})`;
-
-    const steam = await fetchSteamListings(c.marketHash);
-    await new Promise(r => setTimeout(r, 800)); // respectful rate limit
-
-    const meta = CASE_INTEL_DATA[c.name] || {};
-    const monthsDisc = getMonthsDiscontinued(meta.discontinued);
-    const pool = casePool(meta);
-    const isActive = pool === 'active';
-    const currentPrice = c.prices?.lowest || c.prices?.lastSold || null;
-    const listings = steam?.listings || null;
-
-    // Record supply snapshot for trend tracking
-    var supplyPrev = null;
-    if (listings !== null && c.marketHash) {
-      const prevSnap = getPreviousSupplySnapshot(c.marketHash);
-      recordCaseSupplySnapshot(c.marketHash, listings);
-      supplyPrev = prevSnap ? prevSnap.count : null;
-    }
-
-    // Price momentum from price log
-    const momentum7d  = getPriceMomentum(c.id, 7);
-    const momentum30d = getPriceMomentum(c.id, 30);
-
-    // Trailing 90-day low from own price log
-    const low90 = getTrailingLow(c.id, 90);
-
-    // ---- SCORE COMPONENTS (each 0-100, all from measured data) ----
-    // Components without enough history fall back to a neutral 50 and are
-    // flagged so the UI can show the score is still building confidence.
-    const neutralFlags = [];
-
-    // 1. Supply Trend Score (35%) — shrinking Steam listings = supply being absorbed
-    let supplyTrendScore = 50;
-    let supplyDeltaPct = null;
-    if (listings !== null && supplyPrev !== null && supplyPrev > 0) {
-      supplyDeltaPct = ((listings - supplyPrev) / supplyPrev) * 100;
-      const d = supplyDeltaPct;
-      if (d <= -10)      supplyTrendScore = 95;
-      else if (d <= -5)  supplyTrendScore = 85;
-      else if (d <= -2)  supplyTrendScore = 72;
-      else if (d <= -0.5)supplyTrendScore = 60;
-      else if (d < 0.5)  supplyTrendScore = 50;
-      else if (d < 2)    supplyTrendScore = 42;
-      else if (d < 5)    supplyTrendScore = 30;
-      else if (d < 10)   supplyTrendScore = 20;
-      else               supplyTrendScore = 10;
-    } else {
-      neutralFlags.push('supply');
-    }
-
-    // 2. Discontinuation Age Score (30%) — factual, from release/removal dates
-    //    and drop-pool status (v2.8.0)
-    let discScore = 0;
-    if (pool === 'active') {
-      discScore = 5; // still dropping weekly — supply growing
-    } else if (pool === 'armory') {
-      discScore = 8; // not in drop pool, but still SOLD in-game — supply growing
-    } else if (pool === 'rare') {
-      discScore = 40; // trickle supply
-    } else if (!meta.discontinued) {
-      // Discontinued but removal date unverified — score neutral, flag it
-      discScore = 50;
-      neutralFlags.push('disc age');
-    } else {
-      // Sweet spot: 12-48 months discontinued
-      if (monthsDisc < 6)        discScore = 30;
-      else if (monthsDisc < 12)  discScore = 55;
-      else if (monthsDisc < 24)  discScore = 75;
-      else if (monthsDisc < 48)  discScore = 88;
-      else if (monthsDisc < 72)  discScore = 78; // very old cases plateau
-      else                       discScore = 65;
-    }
-
-    // 3. Price vs 90-Day Low Score (20%) — measured from this app's price log
-    let priceScore = 50;
-    let vsLowPct = null;
-    if (currentPrice && low90) {
-      const ratio = currentPrice / low90;
-      vsLowPct = (ratio - 1) * 100;
-      if (ratio <= 1.05)      priceScore = 90; // at/near its 90d low
-      else if (ratio <= 1.15) priceScore = 78;
-      else if (ratio <= 1.30) priceScore = 62;
-      else if (ratio <= 1.50) priceScore = 50;
-      else if (ratio <= 2.00) priceScore = 35;
-      else                    priceScore = 20;
-    } else {
-      neutralFlags.push('price');
-    }
-
-    // 4. 30D Momentum Score (15%) — confirmation that price is moving up
-    const momRef = momentum30d !== null ? momentum30d : momentum7d;
-    let momentumScore = 50;
-    if (momRef !== null) {
-      if (momRef >= 10)      momentumScore = 90;
-      else if (momRef >= 5)  momentumScore = 78;
-      else if (momRef >= 2)  momentumScore = 65;
-      else if (momRef > -2)  momentumScore = 50;
-      else if (momRef > -5)  momentumScore = 38;
-      else if (momRef > -10) momentumScore = 25;
-      else                   momentumScore = 12;
-    } else {
-      neutralFlags.push('momentum');
-    }
-
-    // Weighted final score
-    const finalScore = Math.round(
-      supplyTrendScore * 0.35 +
-      discScore        * 0.30 +
-      priceScore       * 0.20 +
-      momentumScore    * 0.15
-    );
-
-    const grade = getGrade(finalScore);
-
-    results.push({
-      name: c.name,
-      id: c.id,
-      score: finalScore,
-      grade,
-      supplyTrendScore, discScore, priceScore, momentumScore,
-      neutralFlags,
-      listings, supplyPrev, supplyDeltaPct, currentPrice, low90, vsLowPct,
-      monthsDisc, isActive, pool,
-      momentum7d, momentum30d,
-      qty: c.qty,
-      buyPrice: c.buyPrice,
-      meta,
-    });
-
-    done++;
-  }
-
-  results.sort((a, b) => b.score - a.score);
-  ciData = results;
-
-  document.getElementById('ciLoading').style.display = 'none';
-  document.getElementById('ciLastUpdate').textContent = new Date().toLocaleTimeString('en-GB');
-  document.getElementById('ciRefreshBtn').disabled = false;
-  document.getElementById('ciRefreshBtn').textContent = 'Score again';
-
-  renderCaseIntelligence(results);
-  ciRunning = false;
+// Steam sends one price a day, then hourly ones for the last month. Make them all daily,
+// weighted by how many were sold, so a quiet hour can't set the 90-day low.
+function dailyCasePrices(prices, now) {
+  const byDay = new Map();
+  (prices || []).forEach(p => {
+    const n = Number(p.purchases) || 0, v = Number(p.price_median);
+    if (!(v > 0) || !(n > 0) || p.time * 1000 < now - CASE_HISTORY_DAYS * 86400000) return;
+    const day = new Date(p.time * 1000).toISOString().slice(0, 10);
+    const d = byDay.get(day) || { sum: 0, n: 0 };
+    d.sum += v * n; d.n += n;
+    byDay.set(day, d);
+  });
+  return [...byDay].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([day, d]) => [day, +(d.sum / d.n).toFixed(5)]);
 }
 
-function renderCaseIntelligence(results) {
-  document.getElementById('ciResults').style.display = 'block';
-
-  // ---- Summary stats ----
-  const avgScore = Math.round(results.reduce((a,r) => a + r.score, 0) / results.length);
-  const topCase  = results[0];
-  const withTrend = results.filter(r => r.supplyDeltaPct !== null);
-  const shrinking = withTrend.filter(r => r.supplyDeltaPct < 0).length;
-  const totalListings = results.reduce((a,r) => a + (r.listings || 0), 0);
-
-  document.getElementById('ciSummaryGrid').innerHTML = `
-    <div class="ci-stat accent">
-      <div class="ci-stat-label">Average score</div>
-      <div class="ci-stat-val" style="color:${scoreColor(avgScore)}">${avgScore}<span style="font-size:16px;color:var(--text2)">/100</span></div>
-      <div class="ci-stat-sub">Across ${results.length} case${results.length !== 1 ? 's' : ''}</div>
-    </div>
-    <div class="ci-stat green">
-      <div class="ci-stat-label">Best case</div>
-      <div class="ci-stat-val" style="color:var(--green)">${topCase.name.replace(' Case','')}</div>
-      <div class="ci-stat-sub">Score ${topCase.score} out of 100, grade ${topCase.grade}</div>
-    </div>
-    <div class="ci-stat blue">
-      <div class="ci-stat-label">Supply shrinking</div>
-      <div class="ci-stat-val" ">${withTrend.length ? shrinking + '<span style="font-size:16px;color:var(--text2)">/' + withTrend.length + '</span>' : '—'}</div>
-      <div class="ci-stat-sub">${withTrend.length ? 'Fewer on Steam than last time' : 'Needs a second run on another day'}</div>
-    </div>
-    <div class="ci-stat purple">
-      <div class="ci-stat-label">On sale on Steam</div>
-      <div class="ci-stat-val" style="">${totalListings ? (totalListings/1000000).toFixed(1)+'M' : '—'}</div>
-      <div class="ci-stat-sub">Across the cases you hold</div>
-    </div>
-  `;
-
-  // ---- Cards ----
-  document.getElementById('ciCardsGrid').innerHTML = results.map(r => {
-    const bars = [
-      { label:'Steam supply',     val: r.supplyTrendScore, color:'#38bdf8', weight:'35%', neutral: r.neutralFlags.includes('supply') },
-      { label:'Time stopped',     val: r.discScore,        color:'#a78bfa', weight:'30%', neutral: false },
-      { label:'Price vs low', val: r.priceScore,       color:'#22c55e', weight:'20%', neutral: r.neutralFlags.includes('price') },
-      { label:'30-day change',    val: r.momentumScore,    color:'#f97316', weight:'15%', neutral: r.neutralFlags.includes('momentum') },
-    ];
-
-    const listingsStr = r.listings !== null
-      ? (r.listings >= 1000000 ? (r.listings/1000000).toFixed(2)+'M' : r.listings >= 1000 ? (r.listings/1000).toFixed(0)+'K' : r.listings.toString())
-      : '—';
-
-    // Supply trend vs previous snapshot
-    let supplyTrendHtml = '';
-    if (r.listings !== null && r.supplyPrev !== null) {
-      const delta = r.listings - r.supplyPrev;
-      const deltaPct = ((delta / r.supplyPrev) * 100).toFixed(1);
-      const deltaStr = delta >= 0 ? '+' + (delta/1000).toFixed(1)+'K' : (delta/1000).toFixed(1)+'K';
-      const trendCol = delta <= 0 ? 'var(--green)' : 'var(--red)';
-      const arrow = delta <= 0 ? '↓' : '↑';
-      supplyTrendHtml = '<span style="color:' + trendCol + ';font-size:13px;margin-left:4px;">' + arrow + ' ' + deltaStr + ' (' + deltaPct + '%)</span>';
-    } else if (r.listings !== null) {
-      supplyTrendHtml = '<span style="color:var(--text2);font-size:13px;margin-left:4px;">first check</span>';
+// Past prices and listing counts from Steam. Runs by itself with auto-refresh (auto = true:
+// only what is over 6 hours old, no messages) and from the button on Analytics.
+let _caseFetching = false;
+async function updateCaseData(auto) {
+  if (_caseFetching) return;
+  const seen = loadCaseHistory();
+  const hashes = [...new Set(holdings.filter(h => h.type === 'case' && h.marketHash).map(h => h.marketHash))]
+    .filter(k => !auto || !seen[k] || Date.now() - seen[k].at > CASE_DATA_TTL_MS);
+  if (!hashes.length) return;
+  _caseFetching = true;
+  const btn = document.getElementById('caseDataBtn');
+  btn.disabled = true;
+  let got = 0, blocked = false;
+  try {
+    for (let i = 0; i < hashes.length && !blocked; i++) {
+      btn.innerHTML = '<span class="loading-spinner"></span> ' + (i + 1) + '/' + hashes.length;
+      const past = await steamItemData('actions?q=QueryPriceHistory', hashes[i]);
+      const days = past.data ? dailyCasePrices(past.data.prices, Date.now()) : [];
+      if (days.length) {
+        got++;
+        const all = loadCaseHistory();
+        all[hashes[i]] = { at: Date.now(), days };
+        window._storeSet(CASE_HISTORY_KEY, JSON.stringify(all));
+      }
+      await sleep(1500);   // go easy on Steam
+      const book = past.status === 429 ? past : await steamItemData('orderbook?q=Load', hashes[i]);
+      const count = book.data && book.data.data ? book.data.data.cSellOrders : null;
+      if (count != null) recordCaseSupplySnapshot(hashes[i], count);
+      blocked = past.status === 429 || book.status === 429;   // Steam says slow down: leave the rest for later
+      renderCaseTable();
+      if (i < hashes.length - 1 && !blocked) await sleep(1500);
     }
+  } finally {
+    _caseFetching = false;
+    btn.disabled = false;
+    btn.textContent = 'Update from Steam';
+  }
+  if (auto) return;
+  if (got === hashes.length) toast('Case data updated', 'success');
+  else if (got) toast('Updated ' + got + ' of ' + hashes.length + ' cases. Try the rest in a few minutes', 'info');
+  else toast('Steam didn\u2019t answer. Try again in a few minutes', 'error');
+}
 
-    // Momentum badges
-    function momentumBadge(pct) {
-      if (pct === null) return '<span style="color:var(--text2);">—</span>';
-      const col = pct >= 0 ? 'var(--green)' : 'var(--red)';
-      const sign = pct >= 0 ? '+' : '';
-      return '<span style="color:' + col + ';">' + sign + pct.toFixed(1) + '%</span>';
-    }
+// One row of figures per case held. A null means there isn't enough history yet.
+function caseRow(c, history) {
+  const price = getBestPrice(c);
+  const saved = history[c.marketHash];
+  // Steam's own prices, or this app's if Steam's are missing or over 3 days old.
+  // Now and then always come from the same source, or the change would be wrong.
+  const steam = !!saved && saved.days.length > 1 && Date.now() - Date.parse(saved.days[saved.days.length - 1][0]) < 3 * 86400000;
+  const series = steam ? saved.days.map(d => ({ ts: Date.parse(d[0]), p: d[1] }))
+    : getPriceHistory(c.id, 90).filter(e => e.best > 0).map(e => ({ ts: e.ts, p: e.best }));
+  const now = series.length ? series[series.length - 1] : null;
+  const change = days => {
+    // The price nearest to that many days ago, as long as it is close to it
+    const target = now ? now.ts - days * 86400000 : 0;
+    const then = series.reduce((b, e) => !b || Math.abs(e.ts - target) < Math.abs(b.ts - target) ? e : b, null);
+    return then && Math.abs(then.ts - target) <= days * 0.25 * 86400000 ? (now.p - then.p) / then.p * 100 : null;
+  };
+  const recent = now ? series.filter(e => e.ts >= now.ts - 90 * 86400000) : [];
+  const low = recent.length >= 3 && now.ts - recent[0].ts >= 14 * 86400000 ? Math.min(...recent.map(e => e.p)) : null;
+  const snaps = (loadCaseSupply()[c.marketHash] || []).slice().sort((a, b) => a.ts - b.ts);
+  const last = snaps[snaps.length - 1] || null;
+  // Compared with a week before, or the oldest count that is at least a day older
+  const older = last ? snaps.filter(e => e.ts < last.ts - 86400000) : [];
+  const prev = older.filter(e => e.ts <= last.ts - 7 * 86400000).pop() || older[0] || null;
+  const meta = CASE_DATA[c.name] || null;
+  return { c, price, steam, d7: change(7), d30: change(30), aboveLow: low ? (now.p / low - 1) * 100 : null,
+    listings: last, prev, listingsPct: prev && prev.count > 0 ? (last.count - prev.count) / prev.count * 100 : null,
+    pool: meta ? casePool(meta) : null, months: meta ? getMonthsDiscontinued(meta.discontinued) : 0 };
+}
 
-    const holdingsVal = r.qty * (r.currentPrice || r.buyPrice);
-
-    return '<div class="ci-card">' +
-      '<div class="ci-card-header">' +
-        '<div>' +
-          '<div class="ci-case-name">' + r.name + '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;margin-top:5px;">' +
-            '<div class="ci-grade-badge ' + getGradeClass(r.grade) + '">' + r.grade + '</div>' +
-            (function(){
-              var pm = DROP_POOL_META[r.pool] || DROP_POOL_META.discontinued;
-              var lbl = pm.label;
-                      return '<span title="' + pm.title + '" class="pool" style="color:' + pm.color + ';border-color:' + pm.border + ';">' + lbl + '</span>';
-            })() +
-          '</div>' +
-        '</div>' +
-        '<div class="ci-score-ring">' +
-          buildRingPath(r.score) +
-          '<div class="ci-score-num" style="color:' + scoreColor(r.score) + '">' + r.score + '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="ci-card-body">' +
-        '<div class="ci-bars">' +
-          bars.map(b =>
-            '<div class="ci-bar-row">' +
-              '<div class="ci-bar-label">' + b.label + ' <span style="opacity:.5">' + b.weight + '</span></div>' +
-              '<div class="ci-bar-track"><div class="ci-bar-fill" style="width:' + b.val + '%;background:' + (b.neutral ? 'var(--text2)' : b.color) + ';' + (b.neutral ? 'opacity:.45;' : '') + '"></div></div>' +
-              '<div class="ci-bar-val">' + (b.neutral ? '<span style="color:var(--text2)" title="Not enough data yet — scored neutral">50*</span>' : Math.round(b.val)) + '</div>' +
-            '</div>'
-          ).join('') +
-        '</div>' +
-        '<div class="ci-card-metrics">' +
-          '<div class="ci-metric">' +
-            '<div class="ci-metric-label">On Steam</div>' +
-            '<div class="ci-metric-val" >' + listingsStr + supplyTrendHtml + '</div>' +
-          '</div>' +
-          '<div class="ci-metric">' +
-            '<div class="ci-metric-label">7 days</div>' +
-            '<div class="ci-metric-val">' + momentumBadge(r.momentum7d) + '</div>' +
-          '</div>' +
-          '<div class="ci-metric">' +
-            '<div class="ci-metric-label">30 days</div>' +
-            '<div class="ci-metric-val">' + momentumBadge(r.momentum30d) + '</div>' +
-          '</div>' +
-          '<div class="ci-metric">' +
-            '<div class="ci-metric-label">Stopped dropping</div>' +
-            '<div class="ci-metric-val">' + (r.pool === 'armory' ? 'Still sold' : r.isActive ? 'Still dropping' : r.monthsDisc > 0 ? r.monthsDisc + ' months ago' : 'Date unknown') + '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
-          '<div class="ci-holdings-chip">' + r.qty.toLocaleString() + ' held, ' + fmtMoney(holdingsVal, 0) + '</div>' +
-          (r.listings === null
-            ? '<div class="ci-error-chip">No Steam data</div>'
-            : (r.neutralFlags.length
-              ? '<div style="font-size:13px;color:var(--text2);" title="' + r.neutralFlags.join(', ') + ' scored neutral — data builds with use">' + (4 - r.neutralFlags.length) + ' of 4 signals ready</div>'
-              : '<div style="font-size:13px;color:var(--green);">All signals ready</div>')) +
-        '</div>' +
-      '</div>' +
-    '</div>';
-  }).join('');
-
-  // ---- Table ----
-  document.getElementById('ciTableBody').innerHTML = results.map(r => {
-    const listingsStr = r.listings !== null
-      ? (r.listings >= 1000000 ? (r.listings/1000000).toFixed(2)+'M' : r.listings >= 1000 ? (r.listings/1000).toFixed(1)+'K' : r.listings.toString())
-      : '—';
-
-    // Supply trend cell
-    let supplyTrendCell = '—';
-    if (r.listings !== null && r.supplyPrev !== null) {
-      const delta = r.listings - r.supplyPrev;
-      const deltaPct = ((delta / r.supplyPrev) * 100).toFixed(1);
-      const arrow = delta <= 0 ? '↓' : '↑';
-      const col = delta <= 0 ? 'var(--green)' : 'var(--red)';
-      const absDeltaK = (Math.abs(delta)/1000).toFixed(1) + 'K';
-      supplyTrendCell = '<span style="color:' + col + ';">' + arrow + ' ' + absDeltaK + ' (' + deltaPct + '%)</span>';
-    } else if (r.listings !== null) {
-      supplyTrendCell = '<span style="color:var(--text2);font-size:13px;">first check</span>';
-    }
-
-    // Momentum cells
-    function momCell(pct) {
-      if (pct === null) return '<span style="color:var(--text2);">—</span>';
-      const col = pct >= 0 ? 'var(--green)' : 'var(--red)';
-      const sign = pct >= 0 ? '+' : '';
-      return '<span style="color:' + col + ';">' + sign + pct.toFixed(1) + '%</span>';
-    }
-
-    const priceStr = r.currentPrice ? fmtMoney(r.currentPrice, 2) : '—';
-    let vsLowCell = '<span style="color:var(--text2);font-size:13px;" title="Needs 3+ price points over 14+ days">not enough data</span>';
-    if (r.vsLowPct !== null) {
-      const col = r.vsLowPct <= 15 ? 'var(--green)' : r.vsLowPct <= 50 ? 'var(--text2)' : 'var(--red)';
-      vsLowCell = '<span style="color:' + col + ';" title="90d low: ' + fmtMoney(r.low90, 2) + '">+' + r.vsLowPct.toFixed(1) + '%</span>';
-    }
-    const scoreStyle = 'color:' + scoreColor(r.score) + ';font-weight:700;';
-
-    var pm = DROP_POOL_META[r.pool] || DROP_POOL_META.discontinued;
-    var poolCell = '<span title="' + pm.title + '" class="pool" style="color:' + pm.color + ';border-color:' + pm.border + ';">' + pm.label + '</span>';
-    var monthsCell;
-    if (r.pool === 'active') monthsCell = '<span style="color:var(--accent)">Still dropping</span>';
-    else if (r.pool === 'armory') monthsCell = '<span style="color:var(--orange)">Still sold</span>';
-    else if (r.monthsDisc > 0) monthsCell = r.monthsDisc + ' months';
-    else monthsCell = '<span style="color:var(--text2)" title="Discontinued — removal date unverified">unknown</span>';
-
+function renderCaseTable() {
+  const body = document.getElementById('caseTableBody');
+  if (!body) return;
+  const history = loadCaseHistory();
+  const rows = holdings.filter(h => h.type === 'case').map(c => caseRow(c, history)).sort((a, b) => (b.price || 0) * b.c.qty - (a.price || 0) * a.c.qty);
+  document.getElementById('secCases').style.display = rows.length ? '' : 'none';
+  document.getElementById('caseTableWrap').style.display = rows.length ? '' : 'none';
+  document.getElementById('caseJump').style.display = rows.length ? '' : 'none';
+  const wait = why => '<span class="soft" title="' + why + '">Not enough yet</span>';
+  const pct = (v, why) => v == null ? wait(why) : '<span class="' + (v >= 0 ? 'positive' : 'negative') + '">' + (v >= 0 ? '+' : '') + v.toFixed(1) + '%</span>';
+  document.getElementById('caseSource').textContent = !rows.some(r => r.steam) ? 'Price changes use the prices this app has saved. Click Update from Steam for the full history.'
+    : 'Price changes come from Steam\u2019s sale prices' + (rows.every(r => r.steam) ? '.' : ', or this app\u2019s saved prices where Steam\u2019s are missing.');
+  const day = ts => fmtDay(localDateStr(new Date(ts)));
+  body.innerHTML = rows.map(r => {
+    const drops = !r.pool ? '<span class="soft">Not known</span>'
+      : r.pool === 'discontinued' && r.months ? r.months + ' months ago'
+      : '<span title="' + DROP_POOL_META[r.pool].title + '">' + (r.pool === 'discontinued' ? 'Yes, date not known' : DROP_POOL_META[r.pool].label) + '</span>';
+    // Fewer for sale is good news if you hold it, so a fall is green
+    const change = r.listingsPct != null
+      ? '<span class="' + (r.listingsPct <= 0 ? 'positive' : 'negative') + '">' + (r.listingsPct > 0 ? '+' : '') + r.listingsPct.toFixed(1) + '%</span><small>since ' + day(r.prev.ts) + '</small>'
+      : wait(r.listings ? 'Shows from the next count, a day or more after the first' : 'Click Update from Steam');
     return '<tr>' +
-      '<td><strong>' + r.name + '</strong></td>' +
-      '<td class="r"><span style="' + scoreStyle + '">' + r.score + '</span></td>' +
-      '<td><span class="ci-grade-badge ' + getGradeClass(r.grade) + '">' + r.grade + '</span></td>' +
-      '<td>' + poolCell + '</td>' +
-      '<td class="r soft-num">' + listingsStr + '</td>' +
-      '<td class="r soft-num">' + supplyTrendCell + '</td>' +
-      '<td class="r soft-num">' + momCell(r.momentum7d) + '</td>' +
-      '<td class="r soft-num">' + momCell(r.momentum30d) + '</td>' +
-      '<td class="r soft-num">' + monthsCell + '</td>' +
-      '<td class="r soft-num">' + priceStr + '</td>' +
-      '<td class="r soft-num">' + vsLowCell + '</td>' +
-      '<td class="r soft-num">' + r.qty.toLocaleString() + '</td>' +
+      '<td><div class="item-name">' + escHtml(r.c.name) + '</div></td>' +
+      '<td class="mono r">' + r.c.qty.toLocaleString() + '</td>' +
+      '<td class="mono r">' + (r.price ? fmtMoneyLoc(r.price, 2) : '—') + '</td>' +
+      '<td class="r">' + pct(r.d7, 'Needs about a week of saved prices') + '</td>' +
+      '<td class="r">' + pct(r.d30, 'Needs about a month of saved prices') + '</td>' +
+      '<td class="r">' + (r.aboveLow == null ? wait('Needs 3 saved prices over 2 weeks') : r.aboveLow < 0.05 ? 'At its low' : '+' + r.aboveLow.toFixed(1) + '%') + '</td>' +
+      '<td class="r case-n">' + (r.listings ? r.listings.count.toLocaleString() + '<small>' + day(r.listings.ts) + '</small>' : '—') + '</td>' +
+      '<td class="r case-n">' + change + '</td>' +
+      '<td class="r">' + drops + '</td>' +
     '</tr>';
   }).join('');
-}
-
-
-// ================================================================
-// BUFF163 RATIO
-// ================================================================
-// Buff163/Steam price ratios — updated periodically
-// Higher ratio = item priced similarly on Buff to Steam = healthier cross-market demand
-// Lower ratio = Buff prices significantly below Steam = weaker Chinese demand signal
-const BUFF_RATIOS = {
-  'Clutch Case':             0.48,  // Older case, reasonable Buff demand
-  'Prisma Case':             0.46,
-  'Prisma 2 Case':           0.45,
-  'Snakebite Case':          0.40,  // High supply keeps Buff ratio suppressed
-  'Horizon Case':            0.47,
-  'Danger Zone Case':        0.46,
-  'Revolver Case':           0.58,  // Rarer case, strong Buff demand
-  'Fracture Case':           0.42,
-  'Falchion Case':           0.54,  // Older/rarer, better Buff ratio
-  'Recoil Case':             0.38,  // Very high supply, Buff heavily discounted
-  'Fever Case':              0.50,  // Active case, normal ratio
-  'Anubis Collection Package':0.56, // Collection package, decent Buff demand
-  "CS:GO Weapon Case":       0.65,  // Iconic/rare — strong Buff demand
-};
-function getBuffHtml(name, steamPrice) {
-  const r = BUFF_RATIOS[name];
-  if (!r || !steamPrice) return '';
-  const buffPrice = (steamPrice * r).toFixed(3);
-  const pct = (r * 100).toFixed(0);
-  // Buff ratio interpretation:
-  // Low ratio (<40%) = Buff price much lower than Steam = Chinese market pricing it lower = bearish signal
-  // High ratio (>55%) = Buff close to Steam = strong demand on Buff = bullish signal
-  // For INVESTORS: a high Buff/Steam ratio means the item is valued similarly on both markets = healthy
-  const cls = r > 0.55 ? 'buff-good' : r > 0.44 ? 'buff-ok' : 'buff-bad';
-  const arrow = r > 0.55 ? '▲' : r > 0.44 ? '◆' : '▼';
-  const tooltip = `Buff163 ~£${buffPrice} (${pct}% of Steam price)\n` +
-    (r > 0.55 ? 'Strong Buff demand — healthy cross-market value' :
-     r > 0.44 ? 'Normal Buff/Steam ratio' :
-     'Buff priced well below Steam — weak Chinese demand');
-  return `<span class="buff-ratio ${cls}" title="${tooltip}">${arrow} Buff ${pct}%</span>`;
 }
 
 // ================================================================
@@ -7799,9 +7452,9 @@ function checkAlertsAgainstHoldings() {
   if (!alerts.length) return;
   let hits = 0;
   alerts.forEach(a => {
-    const h = holdings.find(h => h.marketHash === a.marketHash || h.name === a.name);
+    const h = holdings.find(h => (a.marketHash && h.marketHash === a.marketHash) || h.name === a.name);
     if (!h?.prices) return;
-    const price = h.prices.lowest || h.prices.lastSold;
+    const price = getBestPrice(h);
     if (!price) return;
     a.currentPrice = price;
     a.lastChecked  = new Date().toISOString();
@@ -7941,36 +7594,6 @@ async function testPricempireKey() {
   }
 }
 
-async function fetchPricempireHistory(marketHashName, days) {
-  const key = getPricempireKey();
-  if (!key || !marketHashName) return null;
-
-  const toDate = todayStr();
-  const fromDate = localDateStr(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
-
-  try {
-    const url = `https://api.pricempire.com/v4/paid/items/prices/history?app_id=730&provider_key=csfloat&currency=GBP&from_date=${fromDate}&to_date=${toDate}&market_hash_names=${encodeURIComponent(marketHashName)}`;
-    const res = await window.cs2vault.fetch(url, { 'Authorization': 'Bearer ' + key });
-    if (res.status !== 200) {
-      console.warn(`[Pricempire] ${marketHashName}: HTTP ${res.status}`);
-      return null;
-    }
-    const data = JSON.parse(res.body);
-    if (!data || !data.length) return null;
-    // Convert to our standard format
-    const item = data[0];
-    if (!item?.prices) return null;
-    return item.prices.map(p => ({
-      ts: new Date(p.date || p.timestamp).getTime(),
-      price: p.price / 100, // Pricempire returns cents
-      volume: p.volume || 0,
-    })).filter(p => !isNaN(p.ts) && p.price > 0);
-  } catch(e) {
-    console.error(`[Pricempire] ${marketHashName}:`, e.message);
-    return null;
-  }
-}
-
 async function exportAllData() {
   const backup = {
     exportedAt: new Date().toISOString(),
@@ -8096,7 +7719,7 @@ async function clearAllData() {
   // deliberately NOT cleared here — wiping a paid licence on "clear data" would
   // lock a paying customer out of a purchase they made. Use Settings → Remove
   // licence to sign out of Pro on this machine.
-  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply'];
+  const keys = ['cs2vault_holdings','cs2vault_history','cs2vault_snapshots','cs2vault_skins','cs2vault_watchlist','cs2vault_alerts','cs2vault_sell_listings','cs2vault_buy_orders','cs2vault_fx_cache','cs2vault_display_currency','cs2vault_tax_jurisdiction','cs2vault_cost_basis_method','cs2vault_pro_override','cs2vault_install_state','cs2vault_onboarded','cs2vault_activity_log','cs2vault_value_history','cs2vault_steam_id','cs2vault_benchmarks','cs2vault_uk_count_steam','cs2vault_price_log','cs2vault_steam_history','cs2vault_case_supply','cs2vault_case_history'];
   keys.forEach(k => {
     window._store[k] = null;
     window.cs2vault.store.delete(k);
@@ -8565,7 +8188,7 @@ function renderHealthReport() {
     </div>` : '';
 }
 
-const TABS = ['holdings', 'selling', 'history', 'analytics', 'skins', 'watchlist', 'intelligence', 'settings'];
+const TABS = ['holdings', 'selling', 'history', 'analytics', 'skins', 'watchlist', 'settings'];
 const _tabScroll = {};
 function goTab(tab) { switchTab(tab, document.querySelector('.nav-tab[data-tab="' + tab + '"]')); }
 function switchTab(tab, el) {
@@ -8590,7 +8213,6 @@ function switchTab(tab, el) {
   if (tab === 'holdings') safe('holdings', updateStats);
   if (tab === 'selling') { safe('orders', renderOrders); safe('selling', renderListings); }
   if (tab === 'skins') safe('skins', renderSkins);
-  if (tab === 'intelligence' && !ciData) { /* show empty */ }
   if (tab === 'analytics') { safe('analytics', renderPortfolio); safe('health', renderHealthReport); }
   if (tab === 'settings') safe('settings', () => { if (typeof window.cs2vault !== 'undefined') updateSettingsInfo(); else populateSettingsFallback(); });
   if (tab === 'watchlist') { safe('watchlist', renderWatchlist); safe('alerts', renderAlerts); }
@@ -8630,6 +8252,16 @@ async function exportHistoryCSV() {
     const result = await window.cs2vault.exportSave('cs2vault_history.csv', csvStr);
     if (result && result.saved) toast('Saved to ' + result.filePath, 'success');
   }
+}
+
+// Excel saves dates as 31/12/2026 (UK). Anything else that isn't 2026-12-31 is left blank,
+// because a date in the wrong form would put the purchase in the wrong order for tax.
+function isoDate(v) {
+  v = String(v || '').trim();
+  const uk = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  const iso = uk ? uk[3] + '-' + uk[2].padStart(2, '0') + '-' + uk[1].padStart(2, '0') : v.slice(0, 10);
+  const d = new Date(iso + 'T12:00:00Z');
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) && !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : '';
 }
 
 async function importCSV() {
@@ -8685,7 +8317,7 @@ async function importCSV() {
       type: typeIdx >= 0 ? (row[typeIdx] || 'skin').toLowerCase() : 'skin',
       qty: qtyIdx >= 0 ? (parseInt(row[qtyIdx]) || 1) : 1,
       buyPrice,
-      buyDate: dateIdx >= 0 ? (row[dateIdx] || '') : '',
+      buyDate: dateIdx >= 0 ? isoDate(row[dateIdx]) : '',
       marketHash: hashIdx >= 0 ? (row[hashIdx] || '') : '',
       notes: notesIdx >= 0 ? (row[notesIdx] || '') : 'Imported from CSV',
       category: catIdx >= 0 ? (row[catIdx] || '') : '',
@@ -9682,7 +9314,8 @@ function toast(msg, type = 'info') {
   const t = document.createElement('button');
   t.className = `toast ${type}`;
   t.title = 'Dismiss';
-  t.innerHTML = `<span>${{ success: '✓', error: '✕', info: 'ℹ' }[type]}</span><span>${msg}</span>`;
+  t.innerHTML = `<span>${{ success: '✓', error: '✕', info: 'ℹ' }[type]}</span><span></span>`;
+  t.lastChild.textContent = msg;   // item names go in here, so never as HTML
   let timer;
   const wait = () => { timer = setTimeout(() => t.remove(), type === 'error' ? 9000 : 4500); };
   t.onmouseenter = () => clearTimeout(timer);
@@ -9707,7 +9340,7 @@ function surfaceError(prefix, e) {
 window.addEventListener('error', ev => surfaceError('Error', ev.error || ev));
 window.addEventListener('unhandledrejection', ev => surfaceError('Async error', ev.reason || ev));
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2);}
-function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function localDateStr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 // v3.6.3: local date, not UTC — toISOString() meant that between midnight and
 // 1am BST "today" was still yesterday, so snapshots, value-history points and
@@ -9783,7 +9416,7 @@ document.addEventListener('keydown', e => {
   if (ctrl || e.altKey || el.closest('input,select,textarea')) return;
   const add = { skins: openAddSkinModal, watchlist: openAddWatchModal, selling: () => openOrderModal() }[document.body.dataset.tab] || openAddModal;
   const key = e.key.toLowerCase();
-  if (key >= '1' && key <= '8' && key.length === 1) goTab(TABS[key - 1]);
+  if (key >= '1' && key <= '7' && key.length === 1) goTab(TABS[key - 1]);
   else if (key === '/') focusSearch();
   else if (key === 'n') add();
   else if (key === 'r' && !e.repeat) refreshAllPrices();

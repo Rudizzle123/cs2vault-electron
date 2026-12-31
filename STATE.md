@@ -1,12 +1,12 @@
 # CS2 Vault — Project State
 
-Last updated: 28 December 2026 (v3.21.0: tax year picker) | Current version: v3.21.0
+Last updated: 31 December 2026 (v3.22.0: 30-day rule fixed, cases table) | Current version: v3.22.0
 
 ---
 
 ## Start Here (handover, 22 Dec 2026)
 
-**Live:** v3.21.0 (28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
+**Live:** v3.22.0 (31 Dec: UK 30-day rule fixed, Case Intel replaced by a cases table on Analytics, code check; v3.21.0 28 Dec: tax year picker for the summary and report; v3.20.0 the same day: tax rules corrected for Poland, Sweden, Denmark and Australia; v3.19.1 the same day: Pro unlock box removed, prices set; v3.19.0 27 Dec: buy orders, Selling tab renamed Orders; v3.18.2 the same day: item search built in; v3.18.1 first search fix, refused by Steam on Rudi's PC; v3.18.0 the same day: big polish; v3.17.1 24 Dec: bug fixes from a full scan; v3.17.0 new look for Analytics, Case Intel, Settings and all remaining windows; v3.16.0 Holdings, Trade History, Selling, Play Skins and Watchlist; v3.15.0 buy and sell windows and v3.14.1 Sell box fixes the same day). Shipped 22 Dec: v3.12.1 (automated releases, auto-update confirmed on Rudi's PC), v3.13.0 (audit fixes), v3.13.1 (data-loss fix), v3.14.0 (Selling tab). Shipped to main without a test install, at Rudi's request after he took a backup.
 **Data check:** Rudi's backup was compared with the old built-in list. No item had come back, and quantities reconcile with recorded sales.
 **Direction:** the app is Rudi's own log of buys and sales, plus cash-out and CGT. He uses Skin Ledger for price analytics, so don't compete with it. The new look now covers the whole app (v3.15.0 to v3.17.0). Selling it is not a current priority, so the launch gate below is parked.
 
@@ -16,7 +16,7 @@ Last updated: 28 December 2026 (v3.21.0: tax year picker) | Current version: v3.
 **Still to confirm:** v3.14.0 opens on Rudi's PC with holdings unchanged.
 
 **Next up (Rudi picks):**
-1. **Cashout Planner (Phase 7)**, spec in `CASHOUT-PLANNER-BRIEF.md`. Update the brief first: Steam sales now count for CGT, so a routed item has two disposals (Steam sale, then bridge skin)
+1. **Cash out calculator's tax leaves out the profit on items sold on Steam**, so it reads too low. Fix on its own or as part of the **Cashout Planner (Phase 7)**, spec in `CASHOUT-PLANNER-BRIEF.md`. Update the brief first: Steam sales now count for CGT, so a routed item has two disposals (Steam sale, then bridge skin)
 2. **Dependency security updates:** `npm audit` on 22 Dec shows 24 advisories (1 critical, 14 high); 9 are in packages that ship with the app, none critical. Includes Electron, `electron-updater` and `steam-user`, so it needs a test build
 3. **Left over from the new look:**
    - **Watchlist prices** never update with the main refresh (`refreshWatchlistPrices()` is not called anywhere). The tab now says so. Rudi has been offered automatic updates, not decided
@@ -26,6 +26,27 @@ Last updated: 28 December 2026 (v3.21.0: tax year picker) | Current version: v3.
 ---
 
 ## What's Been Built (Complete)
+
+### v3.22.0 — 30-day rule fixed, Case Intel cut down to a table, code check ✅
+**Changes saved data** (new fields only, nothing rewritten). A test build was made, but Rudi chose to ship without trying it, after taking a backup. No import, Steam login or updater changes.
+
+- **UK 30-day rule never worked:** sales were replayed before later purchases were added, so a rebuy was never seen. `_matchUK()` now matches same day, then the next 30 days, then average cost. Play skins count as rebuys if they have a date
+- **`acq` on every new sale:** the purchases it came from, at the price really paid. RULE: open purchases + every sale's `acq` = everything ever bought. Lots keep that price in `paid` once pooling writes the average over `unitCost`
+- **Sales from before this version** have no `acq` and keep their saved cost unless a same-day or 30-day purchase is found. 18,414 random old sales with no rebuy: all unchanged
+- **Shown:** a line under the tax cards names each rebuy, and the UK report has a "Bought Back Within 30 Days" column. Trade History still shows the plain profit
+- **Other countries:** every sale looked like it was bought the day it was sold, so US, German and Australian long-holding rules never applied. New sales use the real date (the latest one if it spans several purchases). Average-cost countries also lost track of the average after a part sale
+- **Case Intel** tab, scores and grades removed. The table is on Analytics (`renderCaseTable()`)
+- **Case prices** come from `/market/actions?q=QueryPriceHistory`, listings from `/market/orderbook?q=Load` (`steamItemData()`). Every 6 hours with auto-refresh, stops on a 429. For that table only, at Rudi's request
+- **Not checked:** the app's own request to those addresses. Both answered from elsewhere
+- **Play skins** have a purchase date. Editing one bought in another currency no longer re-prices it at today's rate
+- **Also fixed:** double-clicking Confirm on a foreign-currency sale recorded it twice; alerts with no market name could follow the wrong item, and used the lowest price rather than the app's own; UK dates in CSV imports; monthly PDF export; 0% fees in the cash out calculator; quotes in item names
+- **Removed:** unused functions and `src/storage-bridge.js` (the live copy is in `index.html`)
+- **Known, not changed:**
+  - "Get Steam price history" and the Steam price fallback still read the pre-Nov 2026 page, so they return nothing
+  - Pricempire keys are saved but nothing uses them
+  - The cash out calculator's tax leaves out the profit on the items sold on Steam
+  - A net loss isn't carried into the next tax year
+- **Tests:** new `test-uk-matching.js` (36), in both workflows
 
 ### v3.21.0 — Tax year picker ✅
 No storage, import, Steam login, updater or price-fetching changes. This year's figures match v3.20.0 on 2,000 random portfolios.
